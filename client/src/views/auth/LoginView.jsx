@@ -4,7 +4,9 @@ import {
   Building2, 
   Truck, 
   AlertCircle,
-  Loader2 
+  Loader2,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 import kioskIllustration from '../../assets/images/smartbox-kiosk-illustration.jpg';
 import './LoginView.css';
@@ -30,34 +32,93 @@ export function LoginView() {
   // Mode: 'signin' | 'signup'
   const [authMode, setAuthMode] = useState('signin');
 
-  // Form Fields
-  const [email, setEmail] = useState('juan@smartlocker.ph');
-  const [password, setPassword] = useState('yourPassword123');
+  // Form Fields (all left blank by default so only clean placeholders appear)
+  // In Vanilla JS: let email = ''; let password = '';
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
-  const [phone, setPhone] = useState('+639171234567');
+  const [phone, setPhone] = useState('');
   const [vehiclePlate, setVehiclePlate] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
-  // Role toggle handlers
+  // Toggle password visibility handlers
+  function handleToggleShowPassword() {
+    if (showPassword) {
+      setShowPassword(false);
+    } else {
+      setShowPassword(true);
+    }
+  }
+
+  function handleToggleShowConfirmPassword() {
+    if (showConfirmPassword) {
+      setShowConfirmPassword(false);
+    } else {
+      setShowConfirmPassword(true);
+    }
+  }
+
+  function getPasswordInputType() {
+    if (showPassword) {
+      return 'text';
+    }
+    return 'password';
+  }
+
+  function getConfirmPasswordInputType() {
+    if (showConfirmPassword) {
+      return 'text';
+    }
+    return 'password';
+  }
+
+  function getPasswordAutoComplete() {
+    if (authMode === 'signup') {
+      return 'new-password';
+    }
+    return 'current-password';
+  }
+
+  function getEmailAutoComplete() {
+    if (authMode === 'signup') {
+      return 'off';
+    }
+    return 'email';
+  }
+
+  // Role toggle handlers (keep inputs clean, no pre-filled dummy accounts)
   function handleSelectOperatorRole() {
     setSelectedRole('operator');
     setErrorMsg('');
-    if (email === 'marco@grabngobar.store') {
-      setEmail('juan@smartlocker.ph');
-      setPassword('yourPassword123');
-    }
   }
 
   function handleSelectRiderRole() {
     setSelectedRole('rider');
     setErrorMsg('');
-    if (email === 'juan@smartlocker.ph' || email === 'elena@grabngobar.store') {
-      setEmail('marco@grabngobar.store');
-      setPassword('rider2026');
-    }
+  }
+
+  // Mode switch handlers (clear fields when switching between Sign In & Sign Up)
+  function handleSwitchToSignUp() {
+    setAuthMode('signup');
+    setErrorMsg('');
+    setEmail('');
+    setPassword('');
+    setConfirmPassword('');
+    setFullName('');
+    setPhone('');
+    setVehiclePlate('');
+  }
+
+  function handleSwitchToSignIn() {
+    setAuthMode('signin');
+    setErrorMsg('');
+    setPassword('');
+    setConfirmPassword('');
   }
 
   // Submit Handler
@@ -100,7 +161,7 @@ export function LoginView() {
         if (authMode === 'signin') {
           await loginOperatorWithApi(email.trim(), password);
         } else {
-          let phoneToSubmit = '+639171234567';
+          let phoneToSubmit = '';
           if (phone && phone.trim() !== '') {
             phoneToSubmit = phone.trim();
           }
@@ -259,7 +320,7 @@ export function LoginView() {
           )}
 
           {/* Form */}
-          <form onSubmit={handleSubmit} className="ref-inputs-form">
+          <form onSubmit={handleSubmit} className="ref-inputs-form" autoComplete="off">
             
             {/* Sign Up Full Name Field */}
             {authMode === 'signup' && (
@@ -268,8 +329,9 @@ export function LoginView() {
                   type="text"
                   value={fullName}
                   onChange={function (e) { setFullName(e.target.value); }}
-                  placeholder="Full Name (e.g. Juan Dela Cruz)"
+                  placeholder="Full Name"
                   className="ref-text-input"
+                  autoComplete="off"
                   required
                 />
               </div>
@@ -281,9 +343,9 @@ export function LoginView() {
                 type="email"
                 value={email}
                 onChange={function (e) { setEmail(e.target.value); }}
-                placeholder="Work email address"
+                placeholder="Email"
                 className="ref-text-input"
-                autoComplete="email"
+                autoComplete={getEmailAutoComplete()}
                 required
               />
             </div>
@@ -295,8 +357,9 @@ export function LoginView() {
                   type="tel"
                   value={phone}
                   onChange={function (e) { setPhone(e.target.value); }}
-                  placeholder="Phone number (+639171234567)"
+                  placeholder="Phone Number"
                   className="ref-text-input"
+                  autoComplete="off"
                 />
               </div>
             )}
@@ -308,37 +371,56 @@ export function LoginView() {
                   type="text"
                   value={vehiclePlate}
                   onChange={function (e) { setVehiclePlate(e.target.value); }}
-                  placeholder="Van / Vehicle Plate (e.g. Van #04 or ABC-1234)"
+                  placeholder="Vehicle Plate"
                   className="ref-text-input"
+                  autoComplete="off"
                 />
               </div>
             )}
 
-            {/* Password Field */}
-            <div className="ref-input-group">
+            {/* Password Field with Show/Hide Toggle */}
+            <div className="ref-input-group ref-password-group">
               <input
-                type="password"
+                type={getPasswordInputType()}
                 value={password}
                 onChange={function (e) { setPassword(e.target.value); }}
                 placeholder="Password"
-                className="ref-text-input"
-                autoComplete="current-password"
+                className="ref-text-input ref-password-input"
+                autoComplete={getPasswordAutoComplete()}
                 required
               />
+              <button
+                type="button"
+                onClick={handleToggleShowPassword}
+                className="ref-password-toggle-btn"
+                aria-label="Toggle password visibility"
+              >
+                {showPassword && <EyeOff size={18} />}
+                {!showPassword && <Eye size={18} />}
+              </button>
             </div>
 
-            {/* Sign Up Confirm Password Field */}
+            {/* Sign Up Confirm Password Field with Show/Hide Toggle */}
             {authMode === 'signup' && (
-              <div className="ref-input-group">
+              <div className="ref-input-group ref-password-group">
                 <input
-                  type="password"
+                  type={getConfirmPasswordInputType()}
                   value={confirmPassword}
                   onChange={function (e) { setConfirmPassword(e.target.value); }}
                   placeholder="Confirm Password"
-                  className="ref-text-input"
+                  className="ref-text-input ref-password-input"
                   autoComplete="new-password"
                   required
                 />
+                <button
+                  type="button"
+                  onClick={handleToggleShowConfirmPassword}
+                  className="ref-password-toggle-btn"
+                  aria-label="Toggle confirm password visibility"
+                >
+                  {showConfirmPassword && <EyeOff size={18} />}
+                  {!showConfirmPassword && <Eye size={18} />}
+                </button>
               </div>
             )}
 
@@ -386,7 +468,7 @@ export function LoginView() {
                   Don't have an account?{' '}
                   <button
                     type="button"
-                    onClick={function () { setAuthMode('signup'); setErrorMsg(''); }}
+                    onClick={handleSwitchToSignUp}
                     className="ref-switch-link"
                   >
                     Sign Up
@@ -399,7 +481,7 @@ export function LoginView() {
                   Already have an account?{' '}
                   <button
                     type="button"
-                    onClick={function () { setAuthMode('signin'); setErrorMsg(''); }}
+                    onClick={handleSwitchToSignIn}
                     className="ref-switch-link"
                   >
                     Sign In
