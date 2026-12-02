@@ -11,9 +11,11 @@ import {
   ShieldCheck, 
   AlertCircle, 
   X,
-  Loader2
+  Loader2,
+  Power,
+  Wrench
 } from 'lucide-react';
-import { fetchStationCompartments } from '../../../services/api';
+import { fetchStationCompartments, updateCompartmentStatus } from '../../../services/api';
 import './LockerMonitoringTab.css';
 
 // Helper to format timestamps into readable relative times
@@ -54,6 +56,8 @@ export function LockerMonitoringTab({ stationId = '', totalDoors, hasBoundStatio
   const [activeFilter, setActiveFilter] = useState('all'); // 'all' | 'available' | 'occupied'
   const [searchQuery, setSearchQuery] = useState('');
   const [actuatingBox, setActuatingBox] = useState(null);
+  // Tracks which box is currently saving an activate/deactivate change (prevents double-clicks)
+  const [togglingBox, setTogglingBox] = useState(null);
   const [selectedBox, setSelectedBox] = useState(null);
   const [lastRefreshed, setLastRefreshed] = useState('Just now');
   const [doorOverrides, setDoorOverrides] = useState({}); // { [boxNumber]: boolean (isOpen) }
@@ -127,6 +131,9 @@ export function LockerMonitoringTab({ stationId = '', totalDoors, hasBoundStatio
     if (box.status === 'occupied') {
       base = base + ' card-occupied';
     }
+    if (box.status === 'maintenance') {
+      base = base + ' card-maintenance';
+    }
     if (!box.doorClosed) {
       base = base + ' door-is-open';
     }
@@ -172,19 +179,26 @@ export function LockerMonitoringTab({ stationId = '', totalDoors, hasBoundStatio
       return box.status === 'occupied';
     }
 
+    if (activeFilter === 'maintenance') {
+      return box.status === 'maintenance';
+    }
+
     return true;
   });
 
   // Calculate live counts
   let availableCount = 0;
   let occupiedCount = 0;
+  let maintenanceCount = 0;
   let openDoorCount = 0;
 
   for (let i = 0; i < lockersList.length; i = i + 1) {
     if (lockersList[i].status === 'available') {
       availableCount = availableCount + 1;
-    } else {
+    } else if (lockersList[i].status === 'occupied') {
       occupiedCount = occupiedCount + 1;
+    } else if (lockersList[i].status === 'maintenance') {
+      maintenanceCount = maintenanceCount + 1;
     }
     if (!lockersList[i].doorClosed) {
       openDoorCount = openDoorCount + 1;
@@ -235,6 +249,50 @@ export function LockerMonitoringTab({ stationId = '', totalDoors, hasBoundStatio
 
   function handleRefreshClick() {
     loadTelemetry(true);
+  }
+
+  // Activates ('available') or deactivates ('maintenance') a compartment door in PostgreSQL.
+  // Works like an async fetch() click listener in Vanilla JS, updating React state on success.
+  async function handleToggleCompartmentActive(e, box) {
+    if (e && e.stopPropagation) {
+      e.stopPropagation();
+    }
+    if (!stationId || !box || togglingBox !== null) {
+      return;
+    }
+
+    const shouldActivate = box.status === 'maintenance';
+    setTogglingBox(box.boxNumber);
+    setErrorMsg(null);
+
+    try {
+      await updateCompartmentStatus(stationId, box.boxNumber, shouldActivate);
+      let nextStatus = 'maintenance';
+      if (shouldActivate) {
+        nextStatus = 'available';
+      }
+
+      setLockersList(function (prev) {
+        return prev.map(function (item) {
+          if (item.boxNumber === box.boxNumber) {
+            return Object.assign({}, item, { status: nextStatus });
+          }
+          return item;
+        });
+      });
+
+      if (selectedBox && selectedBox.boxNumber === box.boxNumber) {
+        setSelectedBox(Object.assign({}, selectedBox, { status: nextStatus }));
+      }
+    } catch (err) {
+      let msg = 'Failed to update compartment status.';
+      if (err && err.message) {
+        msg = err.message;
+      }
+      setErrorMsg(msg);
+    } finally {
+      setTogglingBox(null);
+    }
   }
 
   function handleSelectLocker(box) {
@@ -375,6 +433,14 @@ export function LockerMonitoringTab({ stationId = '', totalDoors, hasBoundStatio
             <span className="dot-amber"></span>
             <span>Occupied ({occupiedCount})</span>
           </button>
+          <button
+            type="button"
+            onClick={function () { setActiveFilter('maintenance'); }}
+            className={getFilterBtnClass('maintenance')}
+          >
+            <span className="dot-slate"></span>
+            <span>Deactivated ({maintenanceCount})</span>
+          </button>
         </div>
 
         {/* Right: Quick Search & Refresh */}
@@ -424,8 +490,10 @@ export function LockerMonitoringTab({ stationId = '', totalDoors, hasBoundStatio
         <div className="lockers-hardware-grid">
           {filteredLockers.map(function (box) {
             const isActuating = actuatingBox === box.boxNumber;
+            const isToggling = togglingBox === box.boxNumber;
             const isAvailable = box.status === 'available';
             const isOccupied = box.status === 'occupied';
+            const isMaintenance = box.status === 'maintenance';
 
             return (
               <div 
@@ -496,6 +564,17 @@ export function LockerMonitoringTab({ stationId = '', totalDoors, hasBoundStatio
                     </div>
                   )}
 
+                  {/* MAINTENANCE / DEACTIVATED STATUS */}
+                  {isMaintenance && (
+                    <div className="maint-info-wrap">
+                      <div className="maint-status-line">
+                        <span className="maint-slate-dot"></span>
+                        <span className="maint-heading">Deactivated</span>
+                      </div>
+                      <span className="maint-sub-label">Maintenance • Excluded from allocation</span>
+                    </div>
+                  )}
+
                 </div>
 
                 {/* Card Footer: Subtle Compact Action */}
@@ -504,7 +583,7 @@ export function LockerMonitoringTab({ stationId = '', totalDoors, hasBoundStatio
                     <button
                       type="button"
                       onClick={function (e) { handleRemoteUnlock(e, box.boxNumber); }}
-                      disabled={isActuating}
+                      disabled={isActuating || isToggling}
                       className="btn-door-action btn-open"
                       title="Click to open locker door"
                     >
@@ -518,11 +597,40 @@ export function LockerMonitoringTab({ stationId = '', totalDoors, hasBoundStatio
                     <button
                       type="button"
                       onClick={function (e) { handleRelock(e, box.boxNumber); }}
+                      disabled={isToggling}
                       className="btn-door-action btn-lock"
                       title="Click to lock locker door"
                     >
                       <Lock size={12} />
                       <span>Lock Door</span>
+                    </button>
+                  )}
+
+                  {isAvailable && (
+                    <button
+                      type="button"
+                      onClick={function (e) { handleToggleCompartmentActive(e, box); }}
+                      disabled={isToggling}
+                      className="btn-door-action btn-deactivate"
+                      title="Deactivate door for maintenance"
+                    >
+                      <Wrench size={12} />
+                      {isToggling && <span>Updating...</span>}
+                      {!isToggling && <span>Deactivate</span>}
+                    </button>
+                  )}
+
+                  {isMaintenance && (
+                    <button
+                      type="button"
+                      onClick={function (e) { handleToggleCompartmentActive(e, box); }}
+                      disabled={isToggling}
+                      className="btn-door-action btn-activate"
+                      title="Reactivate door for customer drop-off"
+                    >
+                      <Power size={12} />
+                      {isToggling && <span>Updating...</span>}
+                      {!isToggling && <span>Activate</span>}
                     </button>
                   )}
                 </div>
@@ -581,6 +689,9 @@ export function LockerMonitoringTab({ stationId = '', totalDoors, hasBoundStatio
                     {selectedBox.status === 'occupied' && (
                       <span className="text-amber font-bold">Occupied</span>
                     )}
+                    {selectedBox.status === 'maintenance' && (
+                      <span className="text-slate font-bold">Deactivated (Maintenance)</span>
+                    )}
                   </span>
                 </div>
 
@@ -638,9 +749,44 @@ export function LockerMonitoringTab({ stationId = '', totalDoors, hasBoundStatio
                 </div>
               )}
 
+              {/* Maintenance Info if Deactivated */}
+              {selectedBox.status === 'maintenance' && (
+                <div className="inspector-maint-details">
+                  <Wrench size={22} color="#475569" />
+                  <div>
+                    <h5 className="maint-detail-title">Locker Deactivated (Maintenance)</h5>
+                    <p className="maint-detail-desc">
+                      This compartment is currently out of service and excluded from automatic customer drop-off and rider delivery allocation.
+                    </p>
+                  </div>
+                </div>
+              )}
+
             </div>
 
             <div className="inspector-footer">
+              {selectedBox.status === 'available' && (
+                <button
+                  type="button"
+                  onClick={function (e) { handleToggleCompartmentActive(e, selectedBox); }}
+                  disabled={togglingBox === selectedBox.boxNumber}
+                  className="inspector-action-btn btn-deactivate"
+                >
+                  <Wrench size={14} />
+                  <span>Deactivate Door</span>
+                </button>
+              )}
+              {selectedBox.status === 'maintenance' && (
+                <button
+                  type="button"
+                  onClick={function (e) { handleToggleCompartmentActive(e, selectedBox); }}
+                  disabled={togglingBox === selectedBox.boxNumber}
+                  className="inspector-action-btn btn-activate"
+                >
+                  <Power size={14} />
+                  <span>Activate Door</span>
+                </button>
+              )}
               {selectedBox.doorClosed && (
                 <button
                   type="button"

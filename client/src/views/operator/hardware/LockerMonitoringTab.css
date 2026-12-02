@@ -114,6 +114,13 @@
   background-color: #f59e0b;
 }
 
+.dot-slate {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background-color: #64748b;
+}
+
 /* Refresh Button */
 .refresh-telemetry-btn {
   display: inline-flex;
@@ -281,6 +288,11 @@
 
 .modern-locker-card.card-occupied {
   border-top: 3px solid #f59e0b;
+}
+
+.modern-locker-card.card-maintenance {
+  border-top: 3px solid #64748b;
+  background-color: #f8fafc;
 }
 
 .modern-locker-card.door-is-open {
@@ -461,6 +473,60 @@
   margin-top: 0.65rem;
   padding-top: 0.45rem;
   border-top: 1px solid #f1f5f9;
+  display: flex;
+  gap: 0.4rem;
+}
+
+.maint-info-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.35rem 0;
+}
+
+.maint-status-line {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.maint-slate-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background-color: #64748b;
+}
+
+.maint-heading {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: #334155;
+}
+
+.maint-sub-label {
+  font-size: 0.6875rem;
+  color: #64748b;
+}
+
+.btn-door-action.btn-deactivate {
+  background-color: #fff7ed;
+  color: #c2410c;
+  border: 1px solid #fdba74;
+}
+
+.btn-door-action.btn-deactivate:hover {
+  background-color: #ffedd5;
+}
+
+.btn-door-action.btn-activate {
+  background-color: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+  font-weight: 700;
+}
+
+.btn-door-action.btn-activate:hover {
+  background-color: #d1fae5;
 }
 
 .btn-door-action {
@@ -689,12 +755,57 @@
   line-height: 1.4;
 }
 
+.inspector-maint-details {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+  background-color: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 1rem;
+}
+
+.maint-detail-title {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.maint-detail-desc {
+  margin: 0.25rem 0 0 0;
+  font-size: 0.75rem;
+  color: #475569;
+  line-height: 1.4;
+}
+
 .inspector-footer {
   padding: 1rem 1.5rem;
   border-top: 1px solid #f1f5f9;
   background-color: #f8fafc;
   display: flex;
   justify-content: flex-end;
+  gap: 0.65rem;
+}
+
+.inspector-action-btn.btn-deactivate {
+  background-color: #fff7ed;
+  color: #c2410c;
+  border: 1px solid #fdba74;
+}
+
+.inspector-action-btn.btn-deactivate:hover {
+  background-color: #ffedd5;
+}
+
+.inspector-action-btn.btn-activate {
+  background-color: #10b981;
+  color: #ffffff;
+  border: 1px solid #10b981;
+}
+
+.inspector-action-btn.btn-activate:hover {
+  background-color: #059669;
 }
 
 .inspector-action-btn {

@@ -17,12 +17,14 @@ import {
   Plus,
   Loader2,
   Link2,
-  Waves
+  Waves,
+  Tag
 } from 'lucide-react';
 import { WashingBillingTab } from './intake/WashingBillingTab';
 import { InWashTab } from './inwash/InWashTab';
 import { LockerMonitoringTab } from './hardware/LockerMonitoringTab';
 import { LaundryLockerBindingTab } from './binding/LaundryLockerBindingTab';
+import { ServicePricingTab } from './pricing/ServicePricingTab';
 import { fetchOrders, fetchStationCompartments, fetchLockerStations } from '../../services/api';
 import './OperatorView.css';
 
@@ -79,14 +81,11 @@ export function OperatorView() {
   const [searchQuery, setSearchQuery] = useState('');
   const [tableFilter, setTableFilter] = useState('all'); // 'all' | 'pending_pickup' | 'in_wash' | 'completed'
 
-  // Live state from API
+  // Live state from API (stations resolved dynamically via locker_stations.operator_id)
   const [ordersList, setOrdersList] = useState([]);
   const [compartmentsList, setCompartmentsList] = useState([]);
   const [fleetStations, setFleetStations] = useState([]);
-  const [activeStationId, setActiveStationId] = useState(function () {
-    if (user && user.lockerStationId) return user.lockerStationId;
-    return '';
-  });
+  const [activeStationId, setActiveStationId] = useState('');
   const [isLoading, setIsLoading] = useState(true);
 
   // Poll live orders, compartments for the active station, and fleet list
@@ -416,6 +415,15 @@ export function OperatorView() {
             <span>Laundry Locker Binding</span>
           </button>
 
+          <button
+            type="button"
+            onClick={function () { setActiveNav('pricing'); }}
+            className={getNavLinkClass('pricing')}
+          >
+            <Tag size={16} />
+            <span>Service & Pricing</span>
+          </button>
+
         </nav>
 
         {/* Bottom Pinned Footer: Help & Exit */}
@@ -727,6 +735,7 @@ export function OperatorView() {
           <WashingBillingTab 
             onStatusChange={handleStatusChange} 
             onNavigateToInWash={function () { setActiveNav('in_wash'); }}
+            onNavigateToPricing={function () { setActiveNav('pricing'); }}
           />
         )}
 
@@ -761,6 +770,11 @@ export function OperatorView() {
               loadDashboardData();
             }}
           />
+        )}
+
+        {/* VIEW 5: SERVICE & PRICING SETTINGS */}
+        {activeNav === 'pricing' && (
+          <ServicePricingTab />
         )}
 
       </main>

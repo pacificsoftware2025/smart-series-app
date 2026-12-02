@@ -18,6 +18,36 @@ export async function fetchStationCompartments(stationId = ENV.stationId) {
 }
 
 /**
+ * Activates ('available') or deactivates ('maintenance') a compartment door.
+ * Route: PATCH /api/stations/:stationId/compartments/:boxNumber/status
+ */
+export async function updateCompartmentStatus(stationId, boxNumber, isActive) {
+  const normId = encodeURIComponent(String(stationId).trim().toUpperCase());
+  const normBox = encodeURIComponent(String(boxNumber).trim().padStart(2, '0'));
+  const res = await fetch(`${BASE_URL}/stations/${normId}/compartments/${normBox}/status`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ isActive: Boolean(isActive) }),
+  });
+
+  let data = {};
+  try {
+    data = await res.json();
+  } catch (parseErr) {
+    data = {};
+  }
+
+  if (!res.ok) {
+    let errorMsg = 'HTTP ' + res.status + ' Failed to update compartment status';
+    if (data && data.message) {
+      errorMsg = data.message;
+    }
+    throw new Error(errorMsg);
+  }
+  return data;
+}
+
+/**
  * Fetches orders list, optionally filtered by status ('dropped_off', 'in_transit', 'in_wash', 'ready_for_pickup', 'completed').
  */
 export async function fetchOrders(statusFilter, operatorId) {
@@ -577,5 +607,250 @@ export async function fetchCurrentRiderProfile(tokenOverride) {
     console.warn('[API] Failed to fetch rider session:', err);
     return null;
   }
+}
+
+// ==============================================================================
+// OPERATOR SERVICE & PRICING SETTINGS (Rates per kg, Weight Rules, Soap & Add-ons)
+// ==============================================================================
+
+export const DEFAULT_OPERATOR_PRICING = {
+  services: [
+    {
+      id: 'wash_only',
+      label: 'Wash Only',
+      ratePerKg: 0,
+      description: 'Machine wash only with standard spin',
+      active: true,
+      isCustom: false,
+    },
+    {
+      id: 'wash_dry',
+      label: 'Wash & Dry',
+      ratePerKg: 0,
+      description: 'Complete wash and hot air tumble dry',
+      active: true,
+      isCustom: false,
+    },
+    {
+      id: 'wash_dry_fold',
+      label: 'Wash, Dry & Fold',
+      ratePerKg: 0,
+      description: 'Full service: wash, dry, neatly folded in bag',
+      active: true,
+      recommended: true,
+      isCustom: false,
+    },
+    {
+      id: 'wash_dry_press',
+      label: 'Wash, Dry & Press',
+      ratePerKg: 0,
+      description: 'Full wash, dry, and steam press finish',
+      active: false,
+      isCustom: false,
+    },
+  ],
+  weightRules: {
+    minBillableKg: 0,
+    defaultScaleKg: 0,
+    smallMaxKg: 0,
+    mediumMaxKg: 0,
+    largeMaxKg: 0,
+  },
+  addons: [
+    {
+      id: 'detergent_soap',
+      label: 'Liquid Detergent / Soap',
+      description: 'Standard laundry detergent soap per load',
+      price: 0,
+      category: 'soap',
+      autoApply: false,
+      active: true,
+      isCustom: false,
+    },
+    {
+      id: 'fabric_softener',
+      label: 'Fabric Softener / Conditioner',
+      description: 'Applied when customer selects Fabric Softener',
+      price: 0,
+      category: 'soap',
+      autoApply: false,
+      active: true,
+      isCustom: false,
+    },
+    {
+      id: 'hypoallergenic_soap',
+      label: 'Hypoallergenic / Baby Soap',
+      description: 'Gentle fragrance-free detergent option',
+      price: 0,
+      category: 'soap',
+      autoApply: false,
+      active: true,
+      isCustom: false,
+    },
+    {
+      id: 'color_safe_bleach',
+      label: 'Color-Safe Bleach / Sanitizer',
+      description: 'Antibacterial and whitening wash booster',
+      price: 0,
+      category: 'soap',
+      autoApply: false,
+      active: true,
+      isCustom: false,
+    },
+    {
+      id: 'stain_treatment',
+      label: 'Extra Stain Pre-Treatment',
+      description: 'Collar and spot enzyme pre-wash treatment',
+      price: 0,
+      category: 'surcharge',
+      autoApply: false,
+      active: true,
+      isCustom: false,
+    },
+    {
+      id: 'heavy_blanket',
+      label: 'Heavy Blanket / Comforter',
+      description: 'Bulky item machine handling surcharge',
+      price: 0,
+      category: 'surcharge',
+      autoApply: false,
+      active: true,
+      isCustom: false,
+    },
+    {
+      id: 'express_rush',
+      label: 'Express Priority Wash',
+      description: 'Expedited priority wash and dry cycle',
+      price: 0,
+      category: 'surcharge',
+      autoApply: false,
+      active: true,
+      isCustom: false,
+    },
+  ],
+};
+
+export function getDefaultOperatorPricing() {
+  return JSON.parse(JSON.stringify(DEFAULT_OPERATOR_PRICING));
+}
+
+function getPricingCacheKey(operatorId) {
+  let keySuffix = 'default';
+  if (operatorId) {
+    keySuffix = String(operatorId);
+  }
+  return 'sll_operator_pricing_' + keySuffix;
+}
+
+/**
+ * Fetches an operator's service rates, weight rules, soap & surcharge pricing.
+ * Route: GET /api/pricing?operatorId=<id>
+ */
+export async function fetchOperatorPricing(operatorId) {
+  const cacheKey = getPricingCacheKey(operatorId);
+
+  try {
+    let url = BASE_URL + '/pricing';
+    if (operatorId) {
+      url = BASE_URL + '/pricing?operatorId=' + encodeURIComponent(operatorId);
+    }
+    const res = await fetch(url);
+    if (res.ok) {
+      const json = await res.json();
+      if (json && json.pricing) {
+        try {
+          localStorage.setItem(cacheKey, JSON.stringify(json.pricing));
+        } catch (storageErr) {
+          // Ignore quota errors
+        }
+        return json.pricing;
+      }
+    }
+  } catch (err) {
+    console.warn('[API] fetchOperatorPricing fallback to cache/defaults:', err);
+  }
+
+  // Fallback to cached localStorage pricing or default catalog
+  try {
+    const raw = localStorage.getItem(cacheKey);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.services)) {
+        return parsed;
+      }
+    }
+  } catch (parseErr) {
+    // Ignore parse error
+  }
+
+  return getDefaultOperatorPricing();
+}
+
+/**
+ * Saves an operator's service rates, weight rules, soap & surcharge pricing to PostgreSQL.
+ * Route: PUT /api/pricing
+ */
+export async function saveOperatorPricing(operatorId, pricingPayload) {
+  const cacheKey = getPricingCacheKey(operatorId);
+
+  // Cache locally immediately so Billing reflects changes without delay
+  try {
+    localStorage.setItem(cacheKey, JSON.stringify(pricingPayload));
+  } catch (storageErr) {
+    // Ignore storage write error
+  }
+
+  let res;
+  try {
+    res = await fetch(BASE_URL + '/pricing', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        operatorId: operatorId,
+        services: pricingPayload.services,
+        weightRules: pricingPayload.weightRules,
+        addons: pricingPayload.addons,
+      }),
+    });
+  } catch (netErr) {
+    return {
+      success: true,
+      savedOffline: true,
+      pricing: pricingPayload,
+    };
+  }
+
+  let data = {};
+  try {
+    data = await res.json();
+  } catch (parseErr) {
+    data = {};
+  }
+
+  if (!res.ok) {
+    // If server has not deployed /api/pricing yet (404), keep local cache gracefully
+    if (res.status === 404) {
+      return {
+        success: true,
+        savedOffline: true,
+        pricing: pricingPayload,
+      };
+    }
+    let errorMsg = 'HTTP ' + res.status + ' Failed to save pricing settings';
+    if (data && data.message) {
+      errorMsg = data.message;
+    }
+    throw new Error(errorMsg);
+  }
+
+  if (data && data.pricing) {
+    try {
+      localStorage.setItem(cacheKey, JSON.stringify(data.pricing));
+    } catch (storageErr) {
+      // Ignore storage write error
+    }
+  }
+
+  return data;
 }
 

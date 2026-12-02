@@ -1,43 +1,84 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../../context/AuthContext';
-import { 
-  CheckCircle2, 
-  Printer, 
-  Plus, 
-  Minus, 
-  Search, 
+import {
+  CheckCircle2,
+  Printer,
+  Plus,
+  Minus,
+  Search,
   Bell,
   Loader2,
-  PackageCheck
+  PackageCheck,
+  Tag
 } from 'lucide-react';
-import { fetchOrders, intakeOrder } from '../../../services/api';
+import {
+  fetchOrders,
+  intakeOrder,
+  fetchOperatorPricing,
+  getDefaultOperatorPricing
+} from '../../../services/api';
 import './WashingBillingTab.css';
 
-// Helper to map DB order to billing bag item
-function mapOrderToBag(order) {
+// Matches an order's service_tier label against the operator's configured services
+function resolveServiceRatePerKg(serviceTierLabel, servicesList) {
+  const cleanTier = String(serviceTierLabel || '').trim().toLowerCase();
+
+  if (Array.isArray(servicesList) && servicesList.length > 0) {
+    // 1. Exact label match
+    for (let i = 0; i < servicesList.length; i++) {
+      const svc = servicesList[i];
+      if (String(svc.label || '').trim().toLowerCase() === cleanTier) {
+        return Number(svc.ratePerKg) || 0;
+      }
+    }
+    // 2. Keyword fallback for standard service tiers
+    for (let j = 0; j < servicesList.length; j++) {
+      const item = servicesList[j];
+      const lbl = String(item.label || '').toLowerCase();
+      if (cleanTier.indexOf('wash only') !== -1 && lbl.indexOf('wash only') !== -1) {
+        return Number(item.ratePerKg) || 0;
+      }
+      if ((cleanTier.indexOf('press') !== -1 || cleanTier.indexOf('iron') !== -1) && (lbl.indexOf('press') !== -1 || lbl.indexOf('iron') !== -1)) {
+        return Number(item.ratePerKg) || 0;
+      }
+      if (cleanTier.indexOf('fold') !== -1 && lbl.indexOf('fold') !== -1) {
+        return Number(item.ratePerKg) || 0;
+      }
+      if (cleanTier === 'wash & dry' && lbl === 'wash & dry') {
+        return Number(item.ratePerKg) || 0;
+      }
+    }
+    // 3. First active service fallback
+    for (let k = 0; k < servicesList.length; k++) {
+      if (servicesList[k].active) {
+        return Number(servicesList[k].ratePerKg) || 0;
+      }
+    }
+  }
+
+  return 0;
+}
+
+// Helper to map DB order to billing bag item using dynamic operator pricing
+function mapOrderToBag(order, pricingConfig) {
   const digits = String(order.id).replace(/\D/g, '');
   let tagSuffix = '1001';
   if (digits.length >= 4) {
     tagSuffix = digits.slice(-4);
   }
   const tagCode = 'BAG-' + tagSuffix;
-  
-  let rate = 60.00;
-  const tier = (order.service_tier || '').toLowerCase();
-  if (tier.includes('wash only')) {
-    rate = 40.00;
-  } else if (tier.includes('iron')) {
-    rate = 65.00;
-  } else if (tier.includes('dry')) {
-    rate = 55.00;
-  }
+
+  const rate = resolveServiceRatePerKg(order.service_tier, pricingConfig.services);
 
   let bagStatus = 'pending_intake';
   if (order.status === 'in_wash') {
     bagStatus = 'in_wash';
   }
 
-  let defaultWt = 5.0;
+  let defaultWt = 0;
+  if (pricingConfig && pricingConfig.weightRules && pricingConfig.weightRules.defaultScaleKg !== undefined) {
+    defaultWt = Number(pricingConfig.weightRules.defaultScaleKg) || 0;
+  }
   if (order.weight_kg) {
     defaultWt = parseFloat(order.weight_kg);
   }
@@ -57,7 +98,7 @@ function mapOrderToBag(order) {
     stationName: stationDisplay,
     lockerNumber: String(order.dropoff_box_number || order.compartment_number || '01').padStart(2, '0'),
     serviceType: order.service_tier || 'Wash, Dry & Fold',
-    loadSizeTier: order.service_size || 'Medium (Max 7kg)',
+    loadSizeTier: order.service_size || 'Medium',
     temperature: order.temperature || 'Cold Wash',
     fabricSoftener: order.fabric_softener !== false,
     specialInstructions: order.special_instructions || 'Standard care',
@@ -69,58 +110,93 @@ function mapOrderToBag(order) {
 
 // ==============================================================================
 // REACT COMPONENT: WashingBillingTab
-// Ultra-clean, Stripe-inspired intake workstation:
-// - Left: Streamlined master list of live pending laundry bags from cloud API
-// - Right: Clean Billing canvas with verified scale weight & dynamic line items
-// - Live PostgreSQL integration: saves verified weight & billing to cloud
+// Ultra-clean intake workstation connected to dynamic Service & Pricing settings:
+// - Left: Live pending laundry bags from cloud API
+// - Right: Billing canvas using operator-configured per-kg rates, min weight, soap & surcharges
+// - Strictly zero emojis and readable if/else helpers
 // ==============================================================================
 export function WashingBillingTab(props) {
   const onStatusChange = props.onStatusChange;
   const onNavigateToInWash = props.onNavigateToInWash;
+  const onNavigateToPricing = props.onNavigateToPricing;
 
   const auth = useAuth();
-  const activeOrder = auth.activeOrder;
-  const user = auth.user;
+  let user = null;
+  if (auth && auth.user) {
+    user = auth.user;
+  }
 
+  let operatorId = null;
+  if (user && user.id) {
+    operatorId = user.id;
+  } else if (user && user.operatorId) {
+    operatorId = user.operatorId;
+  }
+
+  const [pricingConfig, setPricingConfig] = useState(getDefaultOperatorPricing);
   const [bagsList, setBagsList] = useState([]);
   const [selectedBag, setSelectedBag] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [scannedInput, setScannedInput] = useState('');
-  
-  // Total weight and additional charges for the active bag in Billing
-  const [totalWeight, setTotalWeight] = useState(5.0);
-  const [hasStainTreatment, setHasStainTreatment] = useState(false);
-  const [hasHeavyBlanket, setHasHeavyBlanket] = useState(false);
-  const [hasExpressRush, setHasExpressRush] = useState(false);
-  
+
+  // Scale weight + dynamically toggled soap/surcharge IDs for the active bag
+  const [totalWeight, setTotalWeight] = useState(0);
+  const [includeSoftener, setIncludeSoftener] = useState(true);
+  const [selectedAddonIds, setSelectedAddonIds] = useState([]);
+
   // Notification banner state
   const [notificationMsg, setNotificationMsg] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
 
-  // Fetch live orders needing facility intake
+  // 1. Load operator pricing settings
+  useEffect(function () {
+    let isMounted = true;
+    fetchOperatorPricing(operatorId).then(function (cfg) {
+      if (isMounted && cfg) {
+        setPricingConfig(cfg);
+      }
+    });
+    return function () {
+      isMounted = false;
+    };
+  }, [operatorId]);
+
+  // 2. Fetch live orders needing facility intake
   const loadOrders = useCallback(async function () {
     try {
-      const orders = await fetchOrders();
+      const orders = await fetchOrders(null, operatorId);
       if (Array.isArray(orders)) {
-        // Filter for incoming orders needing intake/billing
         const relevant = orders.filter(function (o) {
           return o.status === 'in_transit' || o.status === 'dropped_off';
         });
 
-        const mapped = relevant.map(mapOrderToBag);
+        const mapped = relevant.map(function (ord) {
+          return mapOrderToBag(ord, pricingConfig);
+        });
         setBagsList(mapped);
 
-        // Auto-select first bag if none currently selected
         setSelectedBag(function (prev) {
           if (prev) {
-            const stillExists = mapped.find(b => b.orderId === prev.orderId);
-            return stillExists || mapped[0] || null;
+            const stillExists = mapped.find(function (b) {
+              return b.orderId === prev.orderId;
+            });
+            if (stillExists) {
+              return stillExists;
+            }
+            if (mapped.length > 0) {
+              return mapped[0];
+            }
+            return null;
           }
-          return mapped[0] || null;
+          if (mapped.length > 0) {
+            return mapped[0];
+          }
+          return null;
         });
 
         if (mapped[0] && !selectedBag) {
-          setTotalWeight(mapped[0].defaultWeight || 5.0);
+          setTotalWeight(Number(mapped[0].defaultWeight) || 0);
+          setIncludeSoftener(Boolean(mapped[0].fabricSoftener));
         }
       }
     } catch (err) {
@@ -128,15 +204,17 @@ export function WashingBillingTab(props) {
     } finally {
       setIsLoading(false);
     }
-  }, [selectedBag]);
+  }, [operatorId, pricingConfig, selectedBag]);
 
-  useEffect(() => {
+  useEffect(function () {
     loadOrders();
     const interval = setInterval(loadOrders, 6000);
-    return () => clearInterval(interval);
+    return function () {
+      clearInterval(interval);
+    };
   }, [loadOrders]);
 
-  // Helper functions: replaces ternary operators with readable if/else blocks
+  // Helper functions for classes
   function getBagItemClass(bag) {
     if (selectedBag && selectedBag.bagTag === bag.bagTag) {
       return 'clean-bag-card selected';
@@ -151,27 +229,35 @@ export function WashingBillingTab(props) {
     return 'clean-addon-chip';
   }
 
-  // When operator clicks any bag from the pending list
   function handleSelectBag(bag) {
     setSelectedBag(bag);
-    
-    let weightToSet = 5.0;
-    if (bag.defaultWeight) {
-      weightToSet = bag.defaultWeight;
+
+    let weightToSet = 0;
+    if (bag.defaultWeight !== undefined) {
+      weightToSet = Number(bag.defaultWeight) || 0;
     }
     setTotalWeight(weightToSet);
-
-    setHasStainTreatment(false);
-    setHasHeavyBlanket(false);
-    setHasExpressRush(false);
+    setIncludeSoftener(Boolean(bag.fabricSoftener));
+    setSelectedAddonIds([]);
     setNotificationMsg('');
+  }
+
+  function handleToggleOptionalAddon(addonId) {
+    const exists = selectedAddonIds.indexOf(addonId) !== -1;
+    if (exists) {
+      setSelectedAddonIds(selectedAddonIds.filter(function (id) {
+        return id !== addonId;
+      }));
+    } else {
+      setSelectedAddonIds(selectedAddonIds.concat([addonId]));
+    }
   }
 
   // Weight increment / decrement stepper
   function handleWeightAdjust(delta) {
     let nextWeight = Math.round((totalWeight + delta) * 10) / 10;
-    if (nextWeight < 0.5) {
-      nextWeight = 0.5;
+    if (nextWeight < 0) {
+      nextWeight = 0;
     }
     if (nextWeight > 25.0) {
       nextWeight = 25.0;
@@ -212,35 +298,71 @@ export function WashingBillingTab(props) {
     }
   }
 
-  // Billing Calculations
-  let rate = 60.00;
-  if (selectedBag && selectedBag.ratePerKg) {
-    rate = selectedBag.ratePerKg;
+  // ============================================================================
+  // DYNAMIC BILLING CALCULATIONS (Driven by Operator Service & Pricing Config)
+  // ============================================================================
+  let rate = 0;
+  if (selectedBag) {
+    rate = resolveServiceRatePerKg(selectedBag.serviceType, pricingConfig.services);
   }
 
-  const baseServiceCost = Math.round(totalWeight * rate * 100) / 100;
-  
-  let softenerCost = 0.00;
-  if (selectedBag && selectedBag.fabricSoftener) {
-    softenerCost = 25.00;
+  let minBillableKg = 0;
+  if (pricingConfig && pricingConfig.weightRules && pricingConfig.weightRules.minBillableKg !== undefined) {
+    minBillableKg = Number(pricingConfig.weightRules.minBillableKg) || 0;
   }
 
-  let stainCost = 0.00;
-  if (hasStainTreatment) {
-    stainCost = 30.00;
+  let billableWeight = totalWeight;
+  if (billableWeight < minBillableKg) {
+    billableWeight = minBillableKg;
   }
 
-  let blanketCost = 0.00;
-  if (hasHeavyBlanket) {
-    blanketCost = 50.00;
+  const baseServiceCost = Math.round(billableWeight * rate * 100) / 100;
+
+  let weightCalcSubtitle = totalWeight.toFixed(2) + ' kg @ ₱' + rate.toFixed(2) + '/kg';
+  if (totalWeight < minBillableKg) {
+    weightCalcSubtitle = totalWeight.toFixed(2) + ' kg weighed (Min ' + minBillableKg.toFixed(1) + ' kg) @ ₱' + rate.toFixed(2) + '/kg';
   }
 
-  let expressCost = 0.00;
-  if (hasExpressRush) {
-    expressCost = 50.00;
+  const activeAddonsList = (pricingConfig.addons || []).filter(function (a) {
+    return a.active;
+  });
+
+  // Resolve Fabric Softener config item
+  let softenerItem = null;
+  const autoAppliedAddons = [];
+  const optionalToggleAddons = [];
+
+  for (let idx = 0; idx < activeAddonsList.length; idx++) {
+    const ad = activeAddonsList[idx];
+    if (ad.id === 'fabric_softener') {
+      softenerItem = ad;
+    } else if (ad.autoApply) {
+      autoAppliedAddons.push(ad);
+    } else {
+      optionalToggleAddons.push(ad);
+    }
   }
 
-  const totalAmountDue = (baseServiceCost + softenerCost + stainCost + blanketCost + expressCost).toFixed(2);
+  let addonsRunningTotal = 0;
+
+  if (softenerItem && includeSoftener) {
+    addonsRunningTotal += Number(softenerItem.price) || 0;
+  }
+
+  for (let aIdx = 0; aIdx < autoAppliedAddons.length; aIdx++) {
+    addonsRunningTotal += Number(autoAppliedAddons[aIdx].price) || 0;
+  }
+
+  const appliedOptionalAddons = [];
+  for (let oIdx = 0; oIdx < optionalToggleAddons.length; oIdx++) {
+    const opt = optionalToggleAddons[oIdx];
+    if (selectedAddonIds.indexOf(opt.id) !== -1) {
+      appliedOptionalAddons.push(opt);
+      addonsRunningTotal += Number(opt.price) || 0;
+    }
+  }
+
+  const totalAmountDue = (baseServiceCost + addonsRunningTotal).toFixed(2);
 
   // ============================================================================
   // ACTION: Notify Customer & Change Status to IN WASH (Live API Call)
@@ -253,31 +375,29 @@ export function WashingBillingTab(props) {
     setIsProcessing(true);
 
     try {
-      // 1. Post to live API
       await intakeOrder(selectedBag.orderId, totalWeight, parseFloat(totalAmountDue));
 
       const processedOrderId = selectedBag.orderId;
       const processedCustomer = selectedBag.customerName;
       const processedPhone = selectedBag.customerPhone;
 
-      // 2. Remove billed bag from pending list so it immediately transfers to In Wash
       const remainingList = bagsList.filter(function (b) {
         return b.orderId !== selectedBag.orderId;
       });
       setBagsList(remainingList);
       if (remainingList.length > 0) {
         setSelectedBag(remainingList[0]);
-        setTotalWeight(remainingList[0].defaultWeight || 5.0);
+        setTotalWeight(Number(remainingList[0].defaultWeight) || 0);
+        setIncludeSoftener(Boolean(remainingList[0].fabricSoftener));
+        setSelectedAddonIds([]);
       } else {
         setSelectedBag(null);
       }
 
-      // 3. Notification banner text
       setNotificationMsg(
         'SMS sent to ' + processedCustomer + ' (' + processedPhone + ') • Verified: ' + totalWeight + ' kg • Total: ₱' + totalAmountDue + ' • Order #' + processedOrderId + ' moved to IN WASH'
       );
 
-      // 4. Trigger global status callback to sync customer active dashboard tracker
       if (onStatusChange) {
         onStatusChange(processedOrderId, 'in_wash', {
           weightKg: totalWeight,
@@ -286,7 +406,6 @@ export function WashingBillingTab(props) {
       }
     } catch (err) {
       console.warn('[WashingBillingTab] Intake API error:', err);
-      // Fallback local update
       setNotificationMsg('Order #' + selectedBag.orderId + ' moved to IN WASH (Verified: ' + totalWeight + ' kg • ₱' + totalAmountDue + ')');
     } finally {
       setIsProcessing(false);
@@ -300,13 +419,10 @@ export function WashingBillingTab(props) {
 
   return (
     <div className="clean-intake-layout">
-      
       {/* --------------------------------------------------------------- */}
-      {/* LEFT COLUMN: LIST OF ALL PENDING BAGS (Clean Master List)       */}
+      {/* LEFT COLUMN: LIST OF ALL PENDING BAGS                           */}
       {/* --------------------------------------------------------------- */}
       <div className="clean-bags-panel">
-        
-        {/* Sleek Search Bar */}
         <form onSubmit={handleBarcodeSubmit} className="clean-search-bar">
           <Search size={15} className="clean-search-icon" />
           <input
@@ -321,7 +437,6 @@ export function WashingBillingTab(props) {
           </button>
         </form>
 
-        {/* Section Header */}
         <div className="clean-panel-header">
           <div className="panel-title-row">
             <h4 className="panel-heading">Pending Bags</h4>
@@ -330,7 +445,6 @@ export function WashingBillingTab(props) {
           <span className="panel-subtext">Select a bag to weigh and bill</span>
         </div>
 
-        {/* Loading Spinner */}
         {isLoading && (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '2rem', gap: '0.5rem', color: '#64748b' }}>
             <Loader2 size={16} className="relay-spinner" />
@@ -338,7 +452,6 @@ export function WashingBillingTab(props) {
           </div>
         )}
 
-        {/* Empty State */}
         {!isLoading && bagsList.length === 0 && (
           <div style={{ padding: '2rem 1rem', textAlign: 'center', color: '#64748b' }}>
             <PackageCheck size={28} color="#059669" style={{ margin: '0 auto 0.5rem' }} />
@@ -347,7 +460,6 @@ export function WashingBillingTab(props) {
           </div>
         )}
 
-        {/* List of Pending Bags */}
         {!isLoading && bagsList.length > 0 && (
           <div className="clean-bags-list">
             {bagsList.map(function (bag) {
@@ -369,7 +481,7 @@ export function WashingBillingTab(props) {
 
                   <div className="bag-card-details-row">
                     <span className="bag-location-text">Box #{bag.lockerNumber} • {bag.serviceType}</span>
-                    
+
                     {isWashActive && (
                       <span className="clean-status-pill pill-purple">
                         In Wash
@@ -386,15 +498,12 @@ export function WashingBillingTab(props) {
             })}
           </div>
         )}
-
       </div>
 
       {/* --------------------------------------------------------------- */}
-      {/* RIGHT COLUMN: BILLING TERMINAL (Clean Stripe-Style Canvas)      */}
+      {/* RIGHT COLUMN: BILLING TERMINAL                                  */}
       {/* --------------------------------------------------------------- */}
       <div className="clean-pos-panel">
-        
-        {/* Toast / Notification Banner */}
         {notificationMsg !== '' && (
           <div className="clean-notification-toast">
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flex: 1 }}>
@@ -415,15 +524,24 @@ export function WashingBillingTab(props) {
 
         {selectedBag && (
           <div className="clean-pos-card">
-            
-            {/* Header Row: Title & Fetched Order / Tag Pills */}
             <div className="clean-pos-topbar">
               <div>
                 <h3 className="clean-pos-title">Billing</h3>
                 <p className="clean-pos-sub">Verify scale weight and confirm customer invoice</p>
               </div>
-              
+
               <div className="clean-topbar-badges">
+                {onNavigateToPricing && (
+                  <button
+                    type="button"
+                    onClick={onNavigateToPricing}
+                    className="clean-addon-chip"
+                    style={{ padding: '5px 10px' }}
+                  >
+                    <Tag size={12} />
+                    <span>Edit Rates</span>
+                  </button>
+                )}
                 <div className="clean-order-pill">
                   <span className="pill-prefix">ORDER</span>
                   <span className="pill-code">{selectedBag.orderId}</span>
@@ -434,7 +552,6 @@ export function WashingBillingTab(props) {
               </div>
             </div>
 
-            {/* Customer, Order & Location Summary Grid (4 Columns) */}
             <div className="clean-summary-grid">
               <div className="summary-col">
                 <span className="summary-label">ORDER NUMBER</span>
@@ -461,7 +578,6 @@ export function WashingBillingTab(props) {
               </div>
             </div>
 
-            {/* Special Instructions Note */}
             <div className="clean-notes-line">
               <span className="notes-tag">Special Notes:</span>
               <span className="notes-text">"{selectedBag.specialInstructions}"</span>
@@ -469,13 +585,13 @@ export function WashingBillingTab(props) {
 
             <div className="clean-divider"></div>
 
-            {/* ----------------------------------------------------------- */}
-            {/* 1. TOTAL WEIGHT CONTROLS (Clean Stepper, No Preset Buttons) */}
-            {/* ----------------------------------------------------------- */}
+            {/* 1. TOTAL WEIGHT CONTROLS */}
             <div className="clean-weight-section">
               <div className="weight-label-col">
                 <span className="weight-title">Total Weight</span>
-                <span className="weight-sub">Actual verified scale reading</span>
+                <span className="weight-sub">
+                  Actual verified scale reading (Min billable: {minBillableKg.toFixed(1)} kg)
+                </span>
               </div>
 
               <div className="weight-controls-wrap">
@@ -491,7 +607,7 @@ export function WashingBillingTab(props) {
                   <input
                     type="number"
                     step="0.1"
-                    min="0.5"
+                    min="0"
                     max="25"
                     value={totalWeight}
                     onChange={handleDirectWeightChange}
@@ -512,109 +628,95 @@ export function WashingBillingTab(props) {
 
             <div className="clean-divider"></div>
 
-            {/* ----------------------------------------------------------- */}
-            {/* 2. BILLING SUMMARY (Clean Line Items)                       */}
-            {/* ----------------------------------------------------------- */}
+            {/* 2. BILLING SUMMARY */}
             <div className="clean-line-items-section">
               <span className="section-small-title">BILLING SUMMARY</span>
 
               <div className="clean-lines-list">
-                
                 {/* Primary Service */}
                 <div className="clean-line-row">
                   <div className="line-meta">
                     <span className="line-item-name">{selectedBag.serviceType}</span>
-                    <span className="line-item-calc">{totalWeight.toFixed(2)} kg @ ₱{rate.toFixed(2)}/kg</span>
+                    <span className="line-item-calc">{weightCalcSubtitle}</span>
                   </div>
                   <span className="line-item-price">₱{baseServiceCost.toFixed(2)}</span>
                 </div>
 
+                {/* Auto-Included Soap / Consumables */}
+                {autoAppliedAddons.map(function (autoItem) {
+                  return (
+                    <div key={autoItem.id} className="clean-line-row">
+                      <div className="line-meta">
+                        <span className="line-item-name">{autoItem.label}</span>
+                        <span className="line-item-calc">{autoItem.description || 'Included per wash load'}</span>
+                      </div>
+                      <span className="line-item-price">₱{Number(autoItem.price || 0).toFixed(2)}</span>
+                    </div>
+                  );
+                })}
+
                 {/* Fabric Softener */}
-                {selectedBag.fabricSoftener && (
+                {softenerItem && includeSoftener && (
                   <div className="clean-line-row">
                     <div className="line-meta">
-                      <span className="line-item-name">Fabric Softener Add-on</span>
-                      <span className="line-item-calc">Downy Sunrise Fresh</span>
+                      <span className="line-item-name">{softenerItem.label}</span>
+                      <span className="line-item-calc">{softenerItem.description || 'Customer preference'}</span>
                     </div>
-                    <span className="line-item-price">₱25.00</span>
+                    <span className="line-item-price">₱{Number(softenerItem.price || 0).toFixed(2)}</span>
                   </div>
                 )}
 
-                {/* Additional Charges */}
-                {hasStainTreatment && (
-                  <div className="clean-line-row highlight">
-                    <div className="line-meta">
-                      <span className="line-item-name">Extra Stain Pre-Treatment</span>
-                      <span className="line-item-calc">Collar & spot enzyme treatment</span>
+                {/* Operator-Selected Optional Soap & Surcharges */}
+                {appliedOptionalAddons.map(function (optItem) {
+                  return (
+                    <div key={optItem.id} className="clean-line-row highlight">
+                      <div className="line-meta">
+                        <span className="line-item-name">{optItem.label}</span>
+                        <span className="line-item-calc">{optItem.description || 'Additional wash item'}</span>
+                      </div>
+                      <span className="line-item-price">₱{Number(optItem.price || 0).toFixed(2)}</span>
                     </div>
-                    <span className="line-item-price">₱30.00</span>
-                  </div>
-                )}
-
-                {hasHeavyBlanket && (
-                  <div className="clean-line-row highlight">
-                    <div className="line-meta">
-                      <span className="line-item-name">Heavy Blanket / Comforter</span>
-                      <span className="line-item-calc">Bulky item surcharge</span>
-                    </div>
-                    <span className="line-item-price">₱50.00</span>
-                  </div>
-                )}
-
-                {hasExpressRush && (
-                  <div className="clean-line-row highlight">
-                    <div className="line-meta">
-                      <span className="line-item-name">Express Priority Wash</span>
-                      <span className="line-item-calc">Expedited machine cycle</span>
-                    </div>
-                    <span className="line-item-price">₱50.00</span>
-                  </div>
-                )}
-
+                  );
+                })}
               </div>
             </div>
 
-            {/* ----------------------------------------------------------- */}
-            {/* 3. ADDITIONAL CHARGES (Clean Outline Chips)                 */}
-            {/* ----------------------------------------------------------- */}
+            {/* 3. SOAP & ADDITIONAL CHARGES CHIPS */}
             <div className="clean-addons-block">
-              <span className="section-small-title">ADDITIONAL CHARGES</span>
+              <span className="section-small-title">SOAP & ADDITIONAL CHARGES</span>
 
               <div className="clean-addons-row">
-                <button
-                  type="button"
-                  onClick={function () { setHasStainTreatment(!hasStainTreatment); }}
-                  className={getAddonChipClass(hasStainTreatment)}
-                >
-                  <Plus size={13} />
-                  <span>Stain Treatment (+₱30)</span>
-                </button>
+                {softenerItem && (
+                  <button
+                    type="button"
+                    onClick={function () { setIncludeSoftener(!includeSoftener); }}
+                    className={getAddonChipClass(includeSoftener)}
+                  >
+                    <Plus size={13} />
+                    <span>{softenerItem.label} (+₱{Number(softenerItem.price || 0).toFixed(0)})</span>
+                  </button>
+                )}
 
-                <button
-                  type="button"
-                  onClick={function () { setHasHeavyBlanket(!hasHeavyBlanket); }}
-                  className={getAddonChipClass(hasHeavyBlanket)}
-                >
-                  <Plus size={13} />
-                  <span>Heavy Blanket (+₱50)</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={function () { setHasExpressRush(!hasExpressRush); }}
-                  className={getAddonChipClass(hasExpressRush)}
-                >
-                  <Plus size={13} />
-                  <span>Express Rush (+₱50)</span>
-                </button>
+                {optionalToggleAddons.map(function (addon) {
+                  const isSelected = selectedAddonIds.indexOf(addon.id) !== -1;
+                  return (
+                    <button
+                      key={addon.id}
+                      type="button"
+                      onClick={function () { handleToggleOptionalAddon(addon.id); }}
+                      className={getAddonChipClass(isSelected)}
+                    >
+                      <Plus size={13} />
+                      <span>{addon.label} (+₱{Number(addon.price || 0).toFixed(0)})</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
             <div className="clean-divider"></div>
 
-            {/* ----------------------------------------------------------- */}
-            {/* 4. TOTAL ROW & ACTIONS                                      */}
-            {/* ----------------------------------------------------------- */}
+            {/* 4. TOTAL ROW & ACTIONS */}
             <div className="clean-total-row">
               <div className="total-label-wrap">
                 <span className="clean-total-label">Total Amount Due</span>
@@ -646,18 +748,27 @@ export function WashingBillingTab(props) {
                 {!isProcessing && <span>Notify Customer & Start Wash</span>}
               </button>
             </div>
-
           </div>
         )}
 
         {!selectedBag && (
           <div className="clean-pos-card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '380px', color: '#64748b' }}>
-            <p>Select a laundry bag from the left list to calculate billing and start wash cycle.</p>
+            <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
+              <p style={{ margin: 0 }}>Select a laundry bag from the left list to calculate billing and start wash cycle.</p>
+              {onNavigateToPricing && (
+                <button
+                  type="button"
+                  onClick={onNavigateToPricing}
+                  className="clean-addon-chip"
+                >
+                  <Tag size={13} />
+                  <span>Configure Service & Soap Pricing →</span>
+                </button>
+              )}
+            </div>
           </div>
         )}
-
       </div>
-
     </div>
   );
 }
