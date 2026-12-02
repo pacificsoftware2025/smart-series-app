@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Link2,
+  Unlink,
   Radio,
   Cpu,
   Building2,
@@ -16,7 +17,8 @@ import {
   sendPairingRequest,
   fetchPairingStatus,
   fetchStationCompartments,
-  fetchLockerStations
+  fetchLockerStations,
+  unbindLockerStation
 } from '../../../services/api';
 import { useAuth } from '../../../context/AuthContext';
 import './LaundryLockerBindingTab.css';
@@ -26,14 +28,30 @@ import './LaundryLockerBindingTab.css';
 // Enterprise SaaS Kiosk Hardware Provisioning & Station Binding Workbench:
 // - Remote pairing request from Central Office to unprovisioned kiosk hardware
 // - Live hardware telemetry inspection
-// - Branch assignment & PostgreSQL fleet registration
+// - Branch assignment, PostgreSQL fleet registration, and Station Unbinding
 // - Strictly zero emojis across all UI states and feedback messages
 // ==============================================================================
-export function LaundryLockerBindingTab({ onNavigateToMonitoring }) {
+export function LaundryLockerBindingTab(props) {
+  const onNavigateToMonitoring = props.onNavigateToMonitoring;
+  const onFleetChanged = props.onFleetChanged;
+
   const auth = useAuth();
-  const user = auth?.user;
-  const operatorId = user?.id || user?.operatorId || null;
-  const operatorName = user?.name || 'Operator';
+  let user = null;
+  if (auth && auth.user) {
+    user = auth.user;
+  }
+
+  let operatorId = null;
+  if (user && user.id) {
+    operatorId = user.id;
+  } else if (user && user.operatorId) {
+    operatorId = user.operatorId;
+  }
+
+  let operatorName = 'Operator';
+  if (user && user.name) {
+    operatorName = user.name;
+  }
 
   // Machine ID input (e.g. SLL-12901 or SLL-61209)
   const [stationIdInput, setStationIdInput] = useState('');
@@ -53,10 +71,14 @@ export function LaundryLockerBindingTab({ onNavigateToMonitoring }) {
   const [isSendingRequest, setIsSendingRequest] = useState(false);
   const [pairingError, setPairingError] = useState(null);
 
-  // Registered Fleet List state
+  // Registered Fleet List & Unbind state
   const [fleetStations, setFleetStations] = useState([]);
   const [fleetSearch, setFleetSearch] = useState('');
   const [isLoadingFleet, setIsLoadingFleet] = useState(true);
+  const [confirmUnbindId, setConfirmUnbindId] = useState(null);
+  const [isUnbinding, setIsUnbinding] = useState(false);
+  const [unbindError, setUnbindError] = useState('');
+  const [unbindSuccessMsg, setUnbindSuccessMsg] = useState('');
 
   const pollIntervalRef = useRef(null);
   const countdownIntervalRef = useRef(null);
@@ -231,7 +253,11 @@ export function LaundryLockerBindingTab({ onNavigateToMonitoring }) {
             clearInterval(pollIntervalRef.current);
             clearInterval(countdownIntervalRef.current);
             setPairingState('SUCCESS');
+            setUnbindSuccessMsg('');
             loadFleet();
+            if (onFleetChanged) {
+              onFleetChanged();
+            }
           }
         } catch (pollErr) {
           console.warn('[Binding] Polling error:', pollErr);
@@ -244,6 +270,70 @@ export function LaundryLockerBindingTab({ onNavigateToMonitoring }) {
     } finally {
       setIsSendingRequest(false);
     }
+  }
+
+  // 4. Unbind a Bound Station & Reset Kiosk to "Generate Locker ID"
+  async function handleConfirmUnbind(stationIdToUnbind) {
+    if (!stationIdToUnbind || isUnbinding) {
+      return;
+    }
+
+    setIsUnbinding(true);
+    setUnbindError('');
+    setUnbindSuccessMsg('');
+
+    try {
+      await unbindLockerStation(stationIdToUnbind, operatorId);
+      setConfirmUnbindId(null);
+
+      // Clear local preview/pairing banner if it belonged to this unbound station
+      if (inspectedStation && inspectedStation.stationId === stationIdToUnbind) {
+        setInspectedStation(null);
+        setPairingState('IDLE');
+        setStationIdInput('');
+      }
+
+      setUnbindSuccessMsg(
+        'Station ' + stationIdToUnbind + ' has been unbound. The physical kiosk has returned to Generate Locker ID setup.'
+      );
+
+      await loadFleet();
+      if (onFleetChanged) {
+        onFleetChanged();
+      }
+    } catch (err) {
+      if (err && err.message) {
+        setUnbindError(err.message);
+      } else {
+        setUnbindError('Failed to unbind locker station.');
+      }
+    } finally {
+      setIsUnbinding(false);
+    }
+  }
+
+  function renderStationStatusBadge(statusValue) {
+    if (statusValue === 'BOUND_ACTIVE') {
+      return <span className="binding-badge binding-badge-emerald">BOUND ACTIVE</span>;
+    }
+    return <span className="binding-badge binding-badge-amber">UNBOUND</span>;
+  }
+
+  function renderUnbindSubmitLabel() {
+    if (isUnbinding) {
+      return (
+        <>
+          <Loader2 size={12} className="animate-spin" />
+          <span>Unbinding...</span>
+        </>
+      );
+    }
+    return (
+      <>
+        <Unlink size={12} />
+        <span>Confirm Unbind</span>
+      </>
+    );
   }
 
   // Filtered fleet list
@@ -467,49 +557,122 @@ export function LaundryLockerBindingTab({ onNavigateToMonitoring }) {
             />
           </div>
 
+          {/* Unbind Feedback Banners */}
+          {unbindSuccessMsg !== '' && (
+            <div className="binding-success-banner">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <CheckCircle2 size={15} color="#15803d" />
+                <span className="binding-success-title">Locker Unbound</span>
+              </div>
+              <p className="binding-success-text">{unbindSuccessMsg}</p>
+            </div>
+          )}
+
+          {unbindError !== '' && (
+            <div className="binding-pending-banner" style={{ borderColor: '#fecaca', background: '#fef2f2' }}>
+              <div className="binding-pending-top">
+                <AlertTriangle size={15} color="#dc2626" />
+                <span className="binding-pending-title" style={{ color: '#991b1b' }}>
+                  Unbind Failed
+                </span>
+              </div>
+              <p className="binding-pending-text" style={{ color: '#b91c1c' }}>{unbindError}</p>
+            </div>
+          )}
+
           {/* Stations list */}
           <div className="fleet-list">
-            {isLoadingFleet ? (
+            {isLoadingFleet && (
               <div style={{ padding: 24, textAlign: 'center', color: '#64748b', fontSize: 12 }}>
                 Loading fleet terminals...
               </div>
-            ) : filteredFleet.length === 0 ? (
+            )}
+            {!isLoadingFleet && filteredFleet.length === 0 && (
               <div style={{ padding: 24, textAlign: 'center', color: '#94a3b8', fontSize: 12 }}>
                 No registered locker terminals found.
               </div>
-            ) : (
-              filteredFleet.map((st) => (
-                <div key={st.id} className="fleet-station-card">
-                  <div className="fleet-station-top">
-                    <span className="fleet-station-code">{st.id}</span>
-                    <span
-                      className={
-                        st.binding_status === 'BOUND_ACTIVE'
-                          ? 'binding-badge binding-badge-emerald'
-                          : 'binding-badge binding-badge-amber'
-                      }
-                    >
-                      {st.binding_status === 'BOUND_ACTIVE' ? 'BOUND ACTIVE' : 'UNBOUND'}
-                    </span>
-                  </div>
+            )}
+            {!isLoadingFleet && filteredFleet.length > 0 && (
+              filteredFleet.map(function (st) {
+                const isConfirmingThis = confirmUnbindId === st.id;
+                let stationDisplayName = 'Unnamed Depot';
+                if (st.name) {
+                  stationDisplayName = st.name;
+                }
+                let compartmentTotal = 16;
+                if (st.total_compartments) {
+                  compartmentTotal = st.total_compartments;
+                }
 
-                  <span className="fleet-station-name">{st.name || 'Unnamed Depot'}</span>
+                return (
+                  <div key={st.id} className="fleet-station-card">
+                    <div className="fleet-station-top">
+                      <span className="fleet-station-code">{st.id}</span>
+                      {renderStationStatusBadge(st.binding_status)}
+                    </div>
 
-                  <div className="fleet-station-meta">
-                    <span>{st.total_compartments || 16} Compartments</span>
-                    {onNavigateToMonitoring && (
-                      <button
-                        type="button"
-                        onClick={() => onNavigateToMonitoring(st.id)}
-                        className="fleet-link-btn"
-                      >
-                        <span>View Doors</span>
-                        <ArrowRight size={12} />
-                      </button>
+                    <span className="fleet-station-name">{stationDisplayName}</span>
+
+                    <div className="fleet-station-meta">
+                      <span>{compartmentTotal} Compartments</span>
+                      <div className="fleet-actions-group">
+                        {onNavigateToMonitoring && (
+                          <button
+                            type="button"
+                            onClick={function () { onNavigateToMonitoring(st.id); }}
+                            className="fleet-link-btn"
+                          >
+                            <span>View Doors</span>
+                            <ArrowRight size={12} />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={function () {
+                            setUnbindError('');
+                            setUnbindSuccessMsg('');
+                            setConfirmUnbindId(st.id);
+                          }}
+                          disabled={isUnbinding}
+                          className="fleet-unbind-btn"
+                        >
+                          <Unlink size={11} />
+                          <span>Unbind Locker</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {isConfirmingThis && (
+                      <div className="fleet-unbind-confirm-box">
+                        <p className="fleet-unbind-confirm-title">
+                          Unbind Locker {st.id}?
+                        </p>
+                        <p className="fleet-unbind-confirm-desc">
+                          This will detach the locker from your operator account and reset the physical kiosk back to Generate Locker ID setup.
+                        </p>
+                        <div className="fleet-unbind-confirm-actions">
+                          <button
+                            type="button"
+                            onClick={function () { setConfirmUnbindId(null); }}
+                            disabled={isUnbinding}
+                            className="fleet-unbind-cancel-btn"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={function () { handleConfirmUnbind(st.id); }}
+                            disabled={isUnbinding}
+                            className="fleet-unbind-danger-btn"
+                          >
+                            {renderUnbindSubmitLabel()}
+                          </button>
+                        </div>
+                      </div>
                     )}
                   </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>

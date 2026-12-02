@@ -214,12 +214,13 @@ export async function confirmPairing(stationId, pairingCode) {
  */
 export async function fetchLockerStations(operatorId) {
   try {
-    const url = operatorId
-      ? `${BASE_URL}/stations?operatorId=${encodeURIComponent(operatorId)}`
-      : `${BASE_URL}/stations`;
+    let url = BASE_URL + '/stations';
+    if (operatorId) {
+      url = BASE_URL + '/stations?operatorId=' + encodeURIComponent(operatorId);
+    }
     const res = await fetch(url);
     if (!res.ok) {
-      throw new Error(`HTTP ${res.status} Failed to fetch locker stations`);
+      throw new Error('HTTP ' + res.status + ' Failed to fetch locker stations');
     }
     const json = await res.json();
     if (json.stations) {
@@ -230,6 +231,44 @@ export async function fetchLockerStations(operatorId) {
     console.warn('[API] fetchLockerStations error:', err);
     return [];
   }
+}
+
+/**
+ * Unbinds a bound locker station from the operator dashboard and signals the
+ * physical kiosk to reset back to "Generate Locker ID" setup mode.
+ * Route: POST /api/stations/:stationId/unbind
+ * Body: { operatorId }
+ */
+export async function unbindLockerStation(stationId, operatorId) {
+  const normId = encodeURIComponent(String(stationId).trim().toUpperCase());
+  let res;
+  try {
+    res = await fetch(BASE_URL + '/stations/' + normId + '/unbind', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        operatorId: operatorId,
+      }),
+    });
+  } catch (netErr) {
+    throw new Error('Network error: Unable to reach server to unbind locker station.');
+  }
+
+  let data = {};
+  try {
+    data = await res.json();
+  } catch (parseErr) {
+    data = {};
+  }
+
+  if (!res.ok) {
+    let errorMsg = 'HTTP ' + res.status + ' Failed to unbind locker station';
+    if (data && data.message) {
+      errorMsg = data.message;
+    }
+    throw new Error(errorMsg);
+  }
+  return data;
 }
 
 // ==============================================================================

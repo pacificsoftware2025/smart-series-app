@@ -367,3 +367,106 @@
 .fleet-link-btn:hover {
   text-decoration: underline;
 }
+
+.fleet-actions-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.fleet-unbind-btn {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #dc2626;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 4px 10px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  transition: all 0.15s ease;
+}
+
+.fleet-unbind-btn:hover:not(:disabled) {
+  background: #fee2e2;
+  border-color: #fca5a5;
+  color: #b91c1c;
+}
+
+.fleet-unbind-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.fleet-unbind-confirm-box {
+  margin-top: 6px;
+  padding: 12px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fleet-unbind-confirm-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: #991b1b;
+  margin: 0;
+}
+
+.fleet-unbind-confirm-desc {
+  font-size: 11.5px;
+  color: #b91c1c;
+  line-height: 1.45;
+  margin: 0;
+}
+
+.fleet-unbind-confirm-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.fleet-unbind-cancel-btn {
+  padding: 6px 12px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #334155;
+  cursor: pointer;
+}
+
+.fleet-unbind-cancel-btn:hover:not(:disabled) {
+  background: #f8fafc;
+}
+
+.fleet-unbind-danger-btn {
+  padding: 6px 12px;
+  background: #dc2626;
+  border: none;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #ffffff;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.fleet-unbind-danger-btn:hover:not(:disabled) {
+  background: #b91c1c;
+}
+
+.fleet-unbind-danger-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}

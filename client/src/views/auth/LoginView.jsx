@@ -249,16 +249,21 @@ export function LoginView() {
   }
 
   function getSubmitButtonText() {
+    let roleLabel = 'Operator';
+    if (selectedRole === 'rider') {
+      roleLabel = 'Rider';
+    }
+
     if (isSubmitting) {
       if (authMode === 'signup') {
-        return 'Creating Account...';
+        return 'Creating ' + roleLabel + ' Account...';
       }
-      return 'Signing In...';
+      return 'Signing In as ' + roleLabel + '...';
     }
     if (authMode === 'signup') {
-      return 'Sign Up';
+      return 'Sign Up as ' + roleLabel;
     }
-    return 'Sign In';
+    return 'Sign In as ' + roleLabel;
   }
 
   return (

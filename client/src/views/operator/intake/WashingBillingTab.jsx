@@ -42,12 +42,19 @@ function mapOrderToBag(order) {
     defaultWt = parseFloat(order.weight_kg);
   }
 
+  let stationDisplay = 'Unassigned Station';
+  if (order.station_name) {
+    stationDisplay = order.station_name + ' (' + (order.station_id || '') + ')';
+  } else if (order.station_id) {
+    stationDisplay = 'Station ' + order.station_id;
+  }
+
   return {
     bagTag: tagCode,
     orderId: order.id,
     customerName: order.customer_name || 'Customer',
     customerPhone: order.customer_phone || '+63 9XX XXX XXXX',
-    stationName: `Central Mall Hub (${order.station_id || 'CMH-01'})`,
+    stationName: stationDisplay,
     lockerNumber: String(order.dropoff_box_number || order.compartment_number || '01').padStart(2, '0'),
     serviceType: order.service_tier || 'Wash, Dry & Fold',
     loadSizeTier: order.service_size || 'Medium (Max 7kg)',

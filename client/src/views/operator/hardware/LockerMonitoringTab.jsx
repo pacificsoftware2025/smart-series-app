@@ -47,7 +47,7 @@ function capitalizeSize(size) {
 // - Live occupancy, available counts, and door security monitoring
 // - Remote door pop & relock controls for operator maintenance
 // ==============================================================================
-export function LockerMonitoringTab({ stationId = 'SLL-31690', totalDoors }) {
+export function LockerMonitoringTab({ stationId = '', totalDoors, hasBoundStation = true, onNavigateToBinding }) {
   const [lockersList, setLockersList] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState(null);
@@ -60,6 +60,11 @@ export function LockerMonitoringTab({ stationId = 'SLL-31690', totalDoors }) {
 
   // Load live telemetry from cloud backend
   const loadTelemetry = useCallback(async function (isManual = false) {
+    if (!stationId || !hasBoundStation) {
+      setLockersList([]);
+      setIsLoading(false);
+      return;
+    }
     try {
       const data = await fetchStationCompartments(stationId);
       if (Array.isArray(data)) {
@@ -238,6 +243,67 @@ export function LockerMonitoringTab({ stationId = 'SLL-31690', totalDoors }) {
     } else {
       setSelectedBox(box);
     }
+  }
+
+  if (!hasBoundStation || !stationId) {
+    return (
+      <div className="locker-monitoring-container">
+        <div
+          style={{
+            backgroundColor: '#ffffff',
+            border: '1px solid #e2e8f0',
+            borderRadius: '16px',
+            padding: '3rem 2rem',
+            textAlign: 'center',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: '0.75rem',
+          }}
+        >
+          <div
+            style={{
+              width: '48px',
+              height: '48px',
+              borderRadius: '12px',
+              backgroundColor: '#fff7ed',
+              border: '1px solid #fed7aa',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: '#ea580c',
+            }}
+          >
+            <Box size={22} />
+          </div>
+          <h3 style={{ margin: 0, fontSize: '1.125rem', fontWeight: 800, color: '#0f172a' }}>
+            No Locker Station Bound
+          </h3>
+          <p style={{ margin: 0, fontSize: '0.875rem', color: '#64748b', maxWidth: '420px', lineHeight: 1.5 }}>
+            Bind a physical laundry locker station first to view live compartment occupancy and door status.
+          </p>
+          {onNavigateToBinding && (
+            <button
+              type="button"
+              onClick={onNavigateToBinding}
+              style={{
+                marginTop: '0.5rem',
+                backgroundColor: '#ea580c',
+                color: '#ffffff',
+                border: 'none',
+                borderRadius: '10px',
+                padding: '0.6rem 1.25rem',
+                fontSize: '0.8125rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              Go to Laundry Locker Binding
+            </button>
+          )}
+        </div>
+      </div>
+    );
   }
 
   return (

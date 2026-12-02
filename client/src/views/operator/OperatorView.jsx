@@ -92,38 +92,53 @@ export function OperatorView() {
   // Poll live orders, compartments for the active station, and fleet list
   const loadDashboardData = useCallback(async function () {
     try {
-      const currentOpId = user?.id || user?.operatorId || null;
-      const [orders, stations] = await Promise.all([
+      let currentOpId = null;
+      if (user && user.id) {
+        currentOpId = user.id;
+      } else if (user && user.operatorId) {
+        currentOpId = user.operatorId;
+      }
+
+      const results = await Promise.all([
         fetchOrders(null, currentOpId),
         fetchLockerStations(currentOpId),
       ]);
+      const orders = results[0];
+      const stations = results[1];
 
       if (Array.isArray(orders)) {
         setOrdersList(orders);
       }
 
-      let stationToQuery = activeStationId;
       if (Array.isArray(stations) && stations.length > 0) {
         setFleetStations(stations);
-        const exists = stations.some(s => s.id === activeStationId);
+        let stationToQuery = activeStationId;
+        const exists = stations.some(function (s) {
+          return s.id === activeStationId;
+        });
         if (!exists) {
           stationToQuery = stations[0].id;
           setActiveStationId(stationToQuery);
         }
-      }
 
-      if (stationToQuery) {
-        const comps = await fetchStationCompartments(stationToQuery);
-        if (Array.isArray(comps)) {
-          setCompartmentsList(comps);
+        if (stationToQuery) {
+          const comps = await fetchStationCompartments(stationToQuery);
+          if (Array.isArray(comps)) {
+            setCompartmentsList(comps);
+          }
         }
+      } else {
+        // No locker stations bound to this operator: clear station & compartment state
+        setFleetStations([]);
+        setActiveStationId('');
+        setCompartmentsList([]);
       }
     } catch (err) {
       console.warn('[OperatorView] Error syncing dashboard data:', err);
     } finally {
       setIsLoading(false);
     }
-  }, [activeStationId]);
+  }, [activeStationId, user]);
 
   useEffect(() => {
     loadDashboardData();
@@ -153,13 +168,39 @@ export function OperatorView() {
     }
   }
 
-  // Active station resolution & dynamic capacity
-  const currentStation = fleetStations.find(s => s.id === activeStationId) || fleetStations[0];
-  const activeOrdersCount = ordersList.filter(o => o.status !== 'completed').length;
-  const totalLockers = (currentStation && currentStation.total_compartments)
-    ? Number(currentStation.total_compartments)
-    : (compartmentsList.length || 4);
-  const occupiedLockers = compartmentsList.filter(c => c.status === 'occupied').length;
+  // Active station resolution & dynamic capacity (strictly from live bound stations, zero fake defaults)
+  let currentStation = null;
+  if (fleetStations.length > 0) {
+    const matched = fleetStations.find(function (s) {
+      return s.id === activeStationId;
+    });
+    if (matched) {
+      currentStation = matched;
+    } else {
+      currentStation = fleetStations[0];
+    }
+  }
+
+  const hasBoundStation = Boolean(currentStation);
+  const activeOrdersCount = ordersList.filter(function (o) {
+    return o.status !== 'completed';
+  }).length;
+
+  let totalLockers = 0;
+  if (hasBoundStation) {
+    if (currentStation.total_compartments) {
+      totalLockers = Number(currentStation.total_compartments);
+    } else {
+      totalLockers = compartmentsList.length;
+    }
+  }
+
+  let occupiedLockers = 0;
+  if (hasBoundStation) {
+    occupiedLockers = compartmentsList.filter(function (c) {
+      return c.status === 'occupied';
+    }).length;
+  }
 
   // Helper functions: replaces ternary operators with readable if/else blocks
   function getNavLinkClass(navId) {
@@ -195,15 +236,58 @@ export function OperatorView() {
     return 'order-status-badge badge-gray';
   }
 
-  // Operator user profile attributes
-  let operatorName = 'Elena Rostova';
+  // Operator user profile attributes fetched dynamically from AuthContext (user.name, user.email, user.initials)
+  let operatorName = 'Operator';
   if (user && user.name) {
     operatorName = user.name;
   }
 
-  let stationName = 'Central Mall Hub (Bay CMH-01)';
-  if (user && user.station) {
-    stationName = user.station;
+  let operatorEmail = '';
+  if (user && user.email) {
+    operatorEmail = user.email;
+  }
+
+  let operatorInitials = 'OP';
+  if (user && user.initials) {
+    operatorInitials = user.initials;
+  } else if (operatorName.trim().length >= 2) {
+    const nameParts = operatorName.trim().split(' ');
+    if (nameParts.length >= 2) {
+      operatorInitials = (nameParts[0][0] + nameParts[1][0]).toUpperCase();
+    } else {
+      operatorInitials = operatorName.trim().substring(0, 2).toUpperCase();
+    }
+  }
+
+  let activeStationLabel = 'No Locker Bound';
+  if (hasBoundStation) {
+    if (currentStation.name) {
+      activeStationLabel = currentStation.name;
+    } else {
+      activeStationLabel = currentStation.id;
+    }
+  }
+
+  function handleLockerCardClick() {
+    if (hasBoundStation) {
+      setActiveNav('lockers');
+    } else {
+      setActiveNav('binding');
+    }
+  }
+
+  function getLockerBadgeClass() {
+    if (hasBoundStation) {
+      return 'triad-badge badge-green';
+    }
+    return 'triad-badge badge-orange';
+  }
+
+  function getLockerDotClass() {
+    if (hasBoundStation) {
+      return 'triad-dot dot-green';
+    }
+    return 'triad-dot dot-orange';
   }
 
   // Callback when a bag is confirmed and started washing
@@ -253,11 +337,13 @@ export function OperatorView() {
         {/* Top: User Profile Card */}
         <div className="sidebar-profile-card">
           <div className="sidebar-avatar-wrap">
-            <span className="sidebar-avatar-text">ER</span>
+            <span className="sidebar-avatar-text">{operatorInitials}</span>
           </div>
           <div className="sidebar-profile-info">
             <span className="sidebar-user-name">{operatorName}</span>
-            <span className="sidebar-user-station">elena@grabngobar.store</span>
+            {operatorEmail !== '' && (
+              <span className="sidebar-user-station">{operatorEmail}</span>
+            )}
           </div>
           <div className="sidebar-user-chevron">
             <ChevronDown size={14} />
@@ -316,7 +402,9 @@ export function OperatorView() {
           >
             <Box size={16} />
             <span>Locker Monitoring</span>
-            <span className="sidebar-item-pill pill-gray">{totalLockers}</span>
+            {hasBoundStation && totalLockers > 0 && (
+              <span className="sidebar-item-pill pill-gray">{totalLockers}</span>
+            )}
           </button>
 
           <button
@@ -360,29 +448,43 @@ export function OperatorView() {
               <Building2 size={18} color="#ea580c" />
             </div>
             <div className="canvas-title-group">
-              <div className="canvas-station-select-wrapper">
-                <select
-                  value={activeStationId}
-                  onChange={function (e) { setActiveStationId(e.target.value); }}
-                  className="canvas-station-dropdown"
-                  aria-label="Select Station"
+              {hasBoundStation && (
+                <div className="canvas-station-select-wrapper">
+                  <select
+                    value={activeStationId}
+                    onChange={function (e) { setActiveStationId(e.target.value); }}
+                    className="canvas-station-dropdown"
+                    aria-label="Select Station"
+                  >
+                    {fleetStations.map(function (st) {
+                      let doorCount = 16;
+                      if (st.total_compartments) {
+                        doorCount = st.total_compartments;
+                      }
+                      let displayLabel = st.id;
+                      if (st.name) {
+                        displayLabel = st.name;
+                      }
+                      return (
+                        <option key={st.id} value={st.id}>
+                          {displayLabel} ({st.id}) — {doorCount} Doors
+                        </option>
+                      );
+                    })}
+                  </select>
+                  <ChevronDown size={14} className="canvas-station-dropdown-icon" />
+                </div>
+              )}
+              {!hasBoundStation && (
+                <button
+                  type="button"
+                  onClick={function () { setActiveNav('binding'); }}
+                  className="canvas-unbound-station-btn"
                 >
-                  {fleetStations.map(function (st) {
-                    return (
-                      <option key={st.id} value={st.id}>
-                        {st.name || st.id} ({st.id}) — {st.total_compartments || 16} Doors
-                      </option>
-                    );
-                  })}
-                  {fleetStations.length === 0 && (
-                    <option value={activeStationId}>{stationName}</option>
-                  )}
-                </select>
-                <ChevronDown size={14} className="canvas-station-dropdown-icon" />
-              </div>
-              <span className="canvas-telemetry-status">
-                <span className="canvas-live-dot"></span> PostgreSQL Live
-              </span>
+                  <span>No Locker Bound</span>
+                  <span className="canvas-bind-pill">Bind Station</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -419,9 +521,20 @@ export function OperatorView() {
 
           <div className="metric-strip-item">
             <span className="metric-strip-label">Locker Occupancy</span>
-            <div className="metric-strip-value">
-              {occupiedLockers} of {totalLockers}
-            </div>
+            {hasBoundStation && (
+              <div className="metric-strip-value">
+                {occupiedLockers} of {totalLockers}
+              </div>
+            )}
+            {!hasBoundStation && (
+              <button
+                type="button"
+                onClick={function () { setActiveNav('binding'); }}
+                className="metric-unbound-btn"
+              >
+                No Locker Bound
+              </button>
+            )}
           </div>
 
           <div className="metric-strip-item item-last">
@@ -446,7 +559,7 @@ export function OperatorView() {
               <div>
                 <h3 className="section-main-heading">Operations</h3>
                 <p className="section-sub-heading">
-                  Real-time status of lockers, washing lines, and van transit from PostgreSQL.
+                  Real-time status of lockers, washing lines, and van transit.
                 </p>
               </div>
             </div>
@@ -457,18 +570,23 @@ export function OperatorView() {
               {/* Card 1: Smart Locker Fleet */}
               <div 
                 className="triad-card"
-                onClick={function () { setActiveNav('lockers'); }}
-                title="Click to open Locker Monitoring"
+                onClick={handleLockerCardClick}
+                title="Open Locker Status or Binding"
               >
                 <div className="triad-card-top">
-                  <div className="triad-badge badge-green">
-                    <span className="triad-dot dot-green"></span>
-                    <span>Central Mall Lockers</span>
+                  <div className={getLockerBadgeClass()}>
+                    <span className={getLockerDotClass()}></span>
+                    <span>{activeStationLabel}</span>
                   </div>
                   <ArrowUpRight size={15} className="triad-arrow" />
                 </div>
                 <span className="triad-metric-label">LOCKER STATUS</span>
-                <div className="triad-main-number">{occupiedLockers} Occupied</div>
+                {hasBoundStation && (
+                  <div className="triad-main-number">{occupiedLockers} Occupied</div>
+                )}
+                {!hasBoundStation && (
+                  <div className="triad-unbound-number">Locker Binding Required</div>
+                )}
               </div>
 
               {/* Card 2: Washing Lines */}
@@ -580,7 +698,7 @@ export function OperatorView() {
                           <tr key={order.id}>
                             <td className="cell-order-code">{order.id}</td>
                             <td className="cell-customer-name">{order.customer_name || 'Customer'}</td>
-                            <td className="cell-station">Box #{boxNum} ({order.station_id || 'CMH-01'})</td>
+                            <td className="cell-station">Box #{boxNum} ({order.station_id || '—'})</td>
                             <td className="cell-service">{order.service_tier || 'Wash, Dry & Fold'}</td>
                             <td className="cell-date">{formatOrderDate(order.created_at)}</td>
                             <td className="cell-weight">{weightDisplay}</td>
@@ -623,8 +741,10 @@ export function OperatorView() {
         {/* VIEW 3: LOCKER MONITORING HARDWARE GRID */}
         {activeNav === 'lockers' && (
           <LockerMonitoringTab 
-            stationId={activeStationId || (fleetStations[0] && fleetStations[0].id) || 'SLL-31690'} 
+            stationId={activeStationId} 
             totalDoors={totalLockers}
+            hasBoundStation={hasBoundStation}
+            onNavigateToBinding={function () { setActiveNav('binding'); }}
           />
         )}
 
@@ -636,6 +756,9 @@ export function OperatorView() {
                 setActiveStationId(targetStationId);
               }
               setActiveNav('lockers');
+            }}
+            onFleetChanged={function () {
+              loadDashboardData();
             }}
           />
         )}
