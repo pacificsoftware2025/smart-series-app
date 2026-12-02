@@ -55,6 +55,10 @@ export function ServicePricingTab(props) {
   const [weightRules, setWeightRules] = useState(initialDefaults.weightRules);
   const [addons, setAddons] = useState(initialDefaults.addons);
 
+  // Active sub-tab: 'services' | 'weights' | 'addons'
+  // In Vanilla JS: let activePricingTab = 'services';
+  const [activePricingTab, setActivePricingTab] = useState('services');
+
   // Loading & Save feedback state
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -66,9 +70,37 @@ export function ServicePricingTab(props) {
   const [newServiceDesc, setNewServiceDesc] = useState('');
   const [newServiceRate, setNewServiceRate] = useState('0');
 
+  function readSavedAddonCategories(storageKey) {
+    try {
+      const savedRaw = localStorage.getItem(storageKey);
+      if (savedRaw) {
+        const parsed = JSON.parse(savedRaw);
+        if (Array.isArray(parsed)) {
+          return parsed;
+        }
+      }
+    } catch (err) {
+      console.error('Failed to read saved add-on categories:', err);
+    }
+    return [];
+  }
+
   // Inline "Add Soap / Surcharge" form state
+  // (Like reading saved dropdown options from localStorage in Vanilla JS)
+  const categoryStorageKey = 'sll_operator_addon_categories_' + (operatorId || 'default');
+  const [addonCategories, setAddonCategories] = useState(function () {
+    return readSavedAddonCategories(categoryStorageKey);
+  });
   const [newAddonName, setNewAddonName] = useState('');
-  const [newAddonCategory, setNewAddonCategory] = useState('soap');
+  const [newAddonCategory, setNewAddonCategory] = useState(function () {
+    const savedList = readSavedAddonCategories(categoryStorageKey);
+    if (savedList.length > 0) {
+      return savedList[0];
+    }
+    return '';
+  });
+  const [isAddingCategory, setIsAddingCategory] = useState(false);
+  const [newCategoryInput, setNewCategoryInput] = useState('');
   const [newAddonPrice, setNewAddonPrice] = useState('0');
 
   // Load saved pricing for this operator on mount
@@ -85,6 +117,33 @@ export function ServicePricingTab(props) {
         }
         if (Array.isArray(data.addons)) {
           setAddons(data.addons);
+          setAddonCategories(function (prevCats) {
+            const merged = prevCats.slice();
+            for (let i = 0; i < data.addons.length; i += 1) {
+              const cat = String(data.addons[i].category || '').trim();
+              if (cat && merged.indexOf(cat) === -1) {
+                merged.push(cat);
+              }
+            }
+            try {
+              localStorage.setItem(categoryStorageKey, JSON.stringify(merged));
+            } catch (err) {
+              console.error('Failed to save add-on categories:', err);
+            }
+            return merged;
+          });
+          setNewAddonCategory(function (prevSelected) {
+            if (prevSelected) {
+              return prevSelected;
+            }
+            for (let i = 0; i < data.addons.length; i += 1) {
+              const cat = String(data.addons[i].category || '').trim();
+              if (cat) {
+                return cat;
+              }
+            }
+            return '';
+          });
         }
       }
     } catch (err) {
@@ -107,13 +166,14 @@ export function ServicePricingTab(props) {
         return svc;
       }
       const copy = { ...svc };
-      if (fieldName === 'ratePerKg') {
+      if (fieldName === 'price' || fieldName === 'ratePerKg') {
         const parsed = parseFloat(value);
-        if (isNaN(parsed) || parsed < 0) {
-          copy.ratePerKg = 0;
-        } else {
-          copy.ratePerKg = parsed;
+        let nextPrice = 0;
+        if (!isNaN(parsed) && parsed >= 0) {
+          nextPrice = parsed;
         }
+        copy.price = nextPrice;
+        copy.ratePerKg = nextPrice;
       } else {
         copy[fieldName] = value;
       }
@@ -169,6 +229,7 @@ export function ServicePricingTab(props) {
       id: 'custom_svc_' + Date.now(),
       label: newServiceName.trim(),
       description: descText,
+      price: rateNum,
       ratePerKg: rateNum,
       active: true,
       isCustom: true,
@@ -250,10 +311,52 @@ export function ServicePricingTab(props) {
     setStatusMessage('');
   }
 
+  // Add a custom category to the dropdown (most recent first) and persist it
+  function handleSaveNewCategory() {
+    const trimmed = newCategoryInput.trim().slice(0, 30);
+    if (!trimmed) {
+      setStatusType('error');
+      setStatusMessage('Please enter a category name.');
+      return;
+    }
+
+    const filtered = addonCategories.filter(function (cat) {
+      return cat.toLowerCase() !== trimmed.toLowerCase();
+    });
+    const updated = [trimmed].concat(filtered);
+    setAddonCategories(updated);
+    setNewAddonCategory(trimmed);
+    setNewCategoryInput('');
+    setIsAddingCategory(false);
+    setStatusMessage('');
+
+    try {
+      localStorage.setItem(categoryStorageKey, JSON.stringify(updated));
+    } catch (err) {
+      console.error('Failed to persist add-on categories:', err);
+    }
+  }
+
+  function handleCategorySelectChange(e) {
+    const value = e.target.value;
+    if (value === '__ADD_CATEGORY__') {
+      setIsAddingCategory(true);
+      return;
+    }
+    setNewAddonCategory(value);
+  }
+
   function handleAddCustomAddon() {
     if (!newAddonName.trim()) {
       setStatusType('error');
-      setStatusMessage('Please enter a soap or surcharge name before adding.');
+      setStatusMessage('Please enter an add-on item name before adding.');
+      return;
+    }
+
+    const chosenCategory = newAddonCategory.trim();
+    if (!chosenCategory) {
+      setStatusType('error');
+      setStatusMessage('Please add and select a category first.');
       return;
     }
 
@@ -262,17 +365,12 @@ export function ServicePricingTab(props) {
       priceNum = 0;
     }
 
-    let defaultDesc = 'Additional wash care surcharge';
-    if (newAddonCategory === 'soap') {
-      defaultDesc = 'Laundry detergent or soap consumable';
-    }
-
     const customAddon = {
       id: 'custom_addon_' + Date.now(),
       label: newAddonName.trim(),
-      description: defaultDesc,
+      description: chosenCategory + ' add-on',
       price: priceNum,
-      category: newAddonCategory,
+      category: chosenCategory,
       autoApply: false,
       active: true,
       isCustom: true,
@@ -376,7 +474,13 @@ export function ServicePricingTab(props) {
     if (cat === 'soap') {
       return 'Soap / Consumable';
     }
-    return 'Surcharge';
+    if (cat === 'surcharge') {
+      return 'Surcharge';
+    }
+    if (cat) {
+      return cat;
+    }
+    return 'General';
   }
 
   function getAutoModeClass(isAuto) {
@@ -398,6 +502,23 @@ export function ServicePricingTab(props) {
       return 'pricing-toast pricing-toast-error';
     }
     return 'pricing-toast pricing-toast-success';
+  }
+
+  function getPricingTabClass(tabKey) {
+    if (activePricingTab === tabKey) {
+      return 'pricing-tab-btn active';
+    }
+    return 'pricing-tab-btn';
+  }
+
+  function getServicePriceValue(svc) {
+    if (svc && svc.price !== undefined) {
+      return svc.price;
+    }
+    if (svc && svc.ratePerKg !== undefined) {
+      return svc.ratePerKg;
+    }
+    return 0;
   }
 
   function renderSaveButtonContent() {
@@ -434,27 +555,26 @@ export function ServicePricingTab(props) {
     sampleWeight = minKg;
   }
 
-  let previewRate = 0;
-  let previewServiceName = 'Wash, Dry & Fold';
+  let previewPrice = 0;
+  let previewServiceName = 'No service configured';
   if (previewService) {
-    previewRate = Number(previewService.ratePerKg) || 0;
+    if (previewService.price !== undefined) {
+      previewPrice = Number(previewService.price) || 0;
+    } else {
+      previewPrice = Number(previewService.ratePerKg) || 0;
+    }
     previewServiceName = previewService.label;
   }
 
   let autoSoapTotal = 0;
-  let softenerPreviewPrice = 0;
   for (let j = 0; j < addons.length; j++) {
     const ad = addons[j];
-    if (ad.active) {
-      if (ad.id === 'fabric_softener') {
-        softenerPreviewPrice = Number(ad.price) || 0;
-      } else if (ad.autoApply) {
-        autoSoapTotal += Number(ad.price) || 0;
-      }
+    if (ad.active && ad.autoApply) {
+      autoSoapTotal += Number(ad.price) || 0;
     }
   }
 
-  const sampleTotal = (sampleWeight * previewRate + autoSoapTotal + softenerPreviewPrice).toFixed(2);
+  const sampleTotal = (previewPrice + autoSoapTotal).toFixed(2);
 
   let activeServicesCount = 0;
   for (let k = 0; k < services.length; k++) {
@@ -530,8 +650,7 @@ export function ServicePricingTab(props) {
         <div className="pricing-preview-left">
           <span className="pricing-preview-tag">Live Billing Formula Preview</span>
           <span className="pricing-preview-formula">
-            {sampleWeight.toFixed(1)} kg × {previewServiceName} (₱{previewRate.toFixed(2)}/kg)
-            {' + '}Fabric Softener (₱{softenerPreviewPrice.toFixed(2)})
+            {previewServiceName} (₱{previewPrice.toFixed(2)})
             {autoSoapTotal > 0 && ' + Auto-Included Soap (₱' + autoSoapTotal.toFixed(2) + ')'}
           </span>
         </div>
@@ -542,28 +661,64 @@ export function ServicePricingTab(props) {
         </div>
       </div>
 
-      {/* MAIN 2-COLUMN CONFIGURATION GRID */}
-      <div className="pricing-grid">
+      {/* TAB NAVIGATION: LAUNDRY SERVICES | WEIGHT RULES | SOAP & SURCHARGES */}
+      <div className="pricing-tabs-bar">
+        <button
+          type="button"
+          onClick={function () { setActivePricingTab('services'); }}
+          className={getPricingTabClass('services')}
+        >
+          <Tag size={15} />
+          <span>Laundry Services</span>
+          <span className="pricing-tab-badge">{services.length}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={function () { setActivePricingTab('weights'); }}
+          className={getPricingTabClass('weights')}
+        >
+          <Scale size={15} />
+          <span>Weight & Load Rules</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={function () { setActivePricingTab('addons'); }}
+          className={getPricingTabClass('addons')}
+        >
+          <Droplets size={15} />
+          <span>Soap & Surcharges</span>
+          <span className="pricing-tab-badge">{addons.length}</span>
+        </button>
+      </div>
+
+      {/* ACTIVE TAB CONTENT */}
+      <div className="pricing-tab-panel">
         {/* =============================================================== */}
-        {/* LEFT COLUMN: LAUNDRY SERVICES (₱/KG) & WEIGHT RULES             */}
+        {/* TAB 1: LAUNDRY SERVICES (₱/KG)                                  */}
         {/* =============================================================== */}
-        <div className="pricing-col">
-          {/* CARD 1: CORE LAUNDRY SERVICES */}
+        {activePricingTab === 'services' && (
           <div className="pricing-card">
             <div className="pricing-card-head">
               <div className="pricing-card-title-group">
                 <h3 className="pricing-card-title">
                   <Tag size={16} color="#ea580c" />
-                  <span>Laundry Services (Price per kg)</span>
+                  <span>Laundry Services</span>
                 </h3>
                 <p className="pricing-card-sub">
-                  Click any name, description, or rate to adjust per-kilogram pricing.
+                  Click any name, description, or price to adjust service pricing.
                 </p>
               </div>
               <span className="pricing-count-pill">{activeServicesCount} Active</span>
             </div>
 
             <div className="pricing-items-list">
+              {services.length === 0 && (
+                <div style={{ padding: '1rem', textAlign: 'center', color: '#64748b', fontSize: '0.8125rem', background: '#f8fafc', borderRadius: '8px', border: '1px dashed #cbd5e1' }}>
+                  No laundry services configured yet. Add your first service tier below.
+                </div>
+              )}
               {services.map(function (svc) {
                 return (
                   <div key={svc.id} className={getRowClass(svc.active)}>
@@ -597,13 +752,12 @@ export function ServicePricingTab(props) {
                             type="number"
                             min="0"
                             step="1"
-                            value={svc.ratePerKg}
+                            value={getServicePriceValue(svc)}
                             onChange={function (e) {
-                              handleServiceFieldChange(svc.id, 'ratePerKg', e.target.value);
+                              handleServiceFieldChange(svc.id, 'price', e.target.value);
                             }}
                             className="pricing-num-input"
                           />
-                          <span className="pricing-unit-suffix">/kg</span>
                         </div>
 
                         <button
@@ -669,7 +823,6 @@ export function ServicePricingTab(props) {
                     }}
                     className="pricing-num-input"
                   />
-                  <span className="pricing-unit-suffix">/kg</span>
                 </div>
                 <button
                   type="button"
@@ -682,8 +835,12 @@ export function ServicePricingTab(props) {
               </div>
             </div>
           </div>
+        )}
 
-          {/* CARD 2: WEIGHT & COMPARTMENT CAPACITY RULES */}
+        {/* =============================================================== */}
+        {/* TAB 2: WEIGHT & COMPARTMENT CAPACITY RULES                      */}
+        {/* =============================================================== */}
+        {activePricingTab === 'weights' && (
           <div className="pricing-card">
             <div className="pricing-card-head">
               <div className="pricing-card-title-group">
@@ -789,12 +946,12 @@ export function ServicePricingTab(props) {
               </div>
             </div>
           </div>
-        </div>
+        )}
 
         {/* =============================================================== */}
-        {/* RIGHT COLUMN: SOAP, DETERGENT, SOFTENER & SURCHARGES            */}
+        {/* TAB 3: SOAP, DETERGENT, SOFTENER & SURCHARGES                   */}
         {/* =============================================================== */}
-        <div className="pricing-col">
+        {activePricingTab === 'addons' && (
           <div className="pricing-card">
             <div className="pricing-card-head">
               <div className="pricing-card-title-group">
@@ -810,9 +967,12 @@ export function ServicePricingTab(props) {
             </div>
 
             <div className="pricing-items-list">
+              {addons.length === 0 && (
+                <div style={{ padding: '1rem', textAlign: 'center', color: '#64748b', fontSize: '0.8125rem', background: '#f8fafc', borderRadius: '8px', border: '1px dashed #cbd5e1' }}>
+                  No soap, softener, or surcharge items configured yet. Add an item below.
+                </div>
+              )}
               {addons.map(function (item) {
-                const isSoftener = item.id === 'fabric_softener';
-
                 return (
                   <div key={item.id} className={getRowClass(item.active)}>
                     <div className="pricing-item-top">
@@ -884,23 +1044,15 @@ export function ServicePricingTab(props) {
                         {renderCategoryLabel(item.category)}
                       </span>
 
-                      {isSoftener && (
-                        <span className="pricing-softener-note">
-                          Linked to Kiosk Fabric Softener (Yes / No)
-                        </span>
-                      )}
-
-                      {!isSoftener && (
-                        <button
-                          type="button"
-                          onClick={function () {
-                            handleToggleAddonAutoApply(item.id);
-                          }}
-                          className={getAutoModeClass(item.autoApply)}
-                        >
-                          {renderAutoModeLabel(item.autoApply)}
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={function () {
+                          handleToggleAddonAutoApply(item.id);
+                        }}
+                        className={getAutoModeClass(item.autoApply)}
+                      >
+                        {renderAutoModeLabel(item.autoApply)}
+                      </button>
                     </div>
                   </div>
                 );
@@ -920,16 +1072,70 @@ export function ServicePricingTab(props) {
                   placeholder="e.g. Scent Booster Beads or Extra Bag"
                   className="pricing-text-input"
                 />
-                <select
-                  value={newAddonCategory}
-                  onChange={function (e) {
-                    setNewAddonCategory(e.target.value);
-                  }}
-                  className="pricing-select-input"
-                >
-                  <option value="soap">Soap / Consumable</option>
-                  <option value="surcharge">Surcharge</option>
-                </select>
+                {isAddingCategory && (
+                  <div className="pricing-category-inline">
+                    <input
+                      type="text"
+                      value={newCategoryInput}
+                      onChange={function (e) {
+                        setNewCategoryInput(e.target.value);
+                      }}
+                      onKeyDown={function (e) {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleSaveNewCategory();
+                        }
+                      }}
+                      placeholder="New category name"
+                      maxLength={30}
+                      className="pricing-text-input pricing-category-input"
+                    />
+                    <button
+                      type="button"
+                      className="pricing-btn-secondary pricing-category-save-btn"
+                      onClick={handleSaveNewCategory}
+                    >
+                      Add
+                    </button>
+                    <button
+                      type="button"
+                      className="pricing-btn-secondary pricing-category-cancel-btn"
+                      onClick={function () {
+                        setIsAddingCategory(false);
+                        setNewCategoryInput('');
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                )}
+                {!isAddingCategory && addonCategories.length === 0 && (
+                  <button
+                    type="button"
+                    className="pricing-btn-secondary pricing-add-category-btn"
+                    onClick={function () {
+                      setIsAddingCategory(true);
+                    }}
+                  >
+                    + Category
+                  </button>
+                )}
+                {!isAddingCategory && addonCategories.length > 0 && (
+                  <select
+                    value={newAddonCategory}
+                    onChange={handleCategorySelectChange}
+                    className="pricing-select-input"
+                  >
+                    {addonCategories.map(function (cat) {
+                      return (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      );
+                    })}
+                    <option value="__ADD_CATEGORY__">+ Add Category</option>
+                  </select>
+                )}
                 <div className="pricing-currency-box">
                   <span className="pricing-peso-prefix">₱</span>
                   <input
@@ -954,7 +1160,7 @@ export function ServicePricingTab(props) {
               </div>
             </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

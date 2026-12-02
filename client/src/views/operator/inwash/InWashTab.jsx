@@ -45,7 +45,7 @@ export function InWashTab(props) {
   const [inWashOrders, setInWashOrders] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeFilter, setActiveFilter] = useState('all'); // 'all' | 'cold' | 'softener' | 'rush'
+  const [activeFilter, setActiveFilter] = useState('all'); // 'all' | 'cold' | 'rush'
 
   // Load live orders with status === 'in_wash'
   const loadInWashData = useCallback(async function () {
@@ -104,9 +104,6 @@ export function InWashTab(props) {
       const temp = (order.temperature || '').toLowerCase();
       return temp.includes('cold');
     }
-    if (activeFilter === 'softener') {
-      return order.fabric_softener !== false;
-    }
     if (activeFilter === 'rush') {
       const notes = (order.special_instructions || '').toLowerCase();
       return notes.includes('express') || notes.includes('rush');
@@ -122,10 +119,6 @@ export function InWashTab(props) {
     if (order.weight_kg) {
       weightStr = order.weight_kg + ' kg';
     }
-    let softenerVal = 'No';
-    if (order.fabric_softener !== false) {
-      softenerVal = 'Yes';
-    }
     alert(
       'Care Ticket Printed:\n' +
       'Order: #' + order.id + '\n' +
@@ -133,7 +126,7 @@ export function InWashTab(props) {
       'Locker Box: #' + boxNum + '\n' +
       'Verified Weight: ' + weightStr + '\n' +
       'Service: ' + (order.service_tier || 'Wash, Dry & Fold') + '\n' +
-      'Care: ' + (order.temperature || 'Cold Wash') + ' | Softener: ' + softenerVal
+      'Care: ' + (order.temperature || 'Cold Wash')
     );
   }
 
@@ -279,13 +272,6 @@ export function InWashTab(props) {
           </button>
           <button
             type="button"
-            onClick={function () { setActiveFilter('softener'); }}
-            className={getFilterBtnClass('softener')}
-          >
-            <span>Fabric Softener</span>
-          </button>
-          <button
-            type="button"
             onClick={function () { setActiveFilter('rush'); }}
             className={getFilterBtnClass('rush')}
           >
@@ -395,9 +381,6 @@ export function InWashTab(props) {
                       <Wind size={12} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 4 }} />
                       Medium Heat Dry
                     </span>
-                    {order.fabric_softener !== false && (
-                      <span className="inwash-care-pill">Softener Included</span>
-                    )}
                   </div>
                 </div>
 

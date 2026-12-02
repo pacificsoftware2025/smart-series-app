@@ -20,15 +20,22 @@ import {
 import './WashingBillingTab.css';
 
 // Matches an order's service_tier label against the operator's configured services
-function resolveServiceRatePerKg(serviceTierLabel, servicesList) {
+function resolveServicePrice(serviceTierLabel, servicesList) {
   const cleanTier = String(serviceTierLabel || '').trim().toLowerCase();
+
+  function readSvcPrice(svc) {
+    if (svc && svc.price !== undefined) {
+      return Number(svc.price) || 0;
+    }
+    return Number(svc && svc.ratePerKg) || 0;
+  }
 
   if (Array.isArray(servicesList) && servicesList.length > 0) {
     // 1. Exact label match
     for (let i = 0; i < servicesList.length; i++) {
       const svc = servicesList[i];
       if (String(svc.label || '').trim().toLowerCase() === cleanTier) {
-        return Number(svc.ratePerKg) || 0;
+        return readSvcPrice(svc);
       }
     }
     // 2. Keyword fallback for standard service tiers
@@ -36,22 +43,22 @@ function resolveServiceRatePerKg(serviceTierLabel, servicesList) {
       const item = servicesList[j];
       const lbl = String(item.label || '').toLowerCase();
       if (cleanTier.indexOf('wash only') !== -1 && lbl.indexOf('wash only') !== -1) {
-        return Number(item.ratePerKg) || 0;
+        return readSvcPrice(item);
       }
       if ((cleanTier.indexOf('press') !== -1 || cleanTier.indexOf('iron') !== -1) && (lbl.indexOf('press') !== -1 || lbl.indexOf('iron') !== -1)) {
-        return Number(item.ratePerKg) || 0;
+        return readSvcPrice(item);
       }
       if (cleanTier.indexOf('fold') !== -1 && lbl.indexOf('fold') !== -1) {
-        return Number(item.ratePerKg) || 0;
+        return readSvcPrice(item);
       }
       if (cleanTier === 'wash & dry' && lbl === 'wash & dry') {
-        return Number(item.ratePerKg) || 0;
+        return readSvcPrice(item);
       }
     }
     // 3. First active service fallback
     for (let k = 0; k < servicesList.length; k++) {
       if (servicesList[k].active) {
-        return Number(servicesList[k].ratePerKg) || 0;
+        return readSvcPrice(servicesList[k]);
       }
     }
   }
@@ -68,7 +75,7 @@ function mapOrderToBag(order, pricingConfig) {
   }
   const tagCode = 'BAG-' + tagSuffix;
 
-  const rate = resolveServiceRatePerKg(order.service_tier, pricingConfig.services);
+  const rate = resolveServicePrice(order.service_tier, pricingConfig.services);
 
   let bagStatus = 'pending_intake';
   if (order.status === 'in_wash') {
@@ -100,7 +107,6 @@ function mapOrderToBag(order, pricingConfig) {
     serviceType: order.service_tier || 'Wash, Dry & Fold',
     loadSizeTier: order.service_size || 'Medium',
     temperature: order.temperature || 'Cold Wash',
-    fabricSoftener: order.fabric_softener !== false,
     specialInstructions: order.special_instructions || 'Standard care',
     ratePerKg: rate,
     defaultWeight: defaultWt,
@@ -141,7 +147,6 @@ export function WashingBillingTab(props) {
 
   // Scale weight + dynamically toggled soap/surcharge IDs for the active bag
   const [totalWeight, setTotalWeight] = useState(0);
-  const [includeSoftener, setIncludeSoftener] = useState(true);
   const [selectedAddonIds, setSelectedAddonIds] = useState([]);
 
   // Notification banner state
@@ -196,7 +201,6 @@ export function WashingBillingTab(props) {
 
         if (mapped[0] && !selectedBag) {
           setTotalWeight(Number(mapped[0].defaultWeight) || 0);
-          setIncludeSoftener(Boolean(mapped[0].fabricSoftener));
         }
       }
     } catch (err) {
@@ -237,7 +241,6 @@ export function WashingBillingTab(props) {
       weightToSet = Number(bag.defaultWeight) || 0;
     }
     setTotalWeight(weightToSet);
-    setIncludeSoftener(Boolean(bag.fabricSoftener));
     setSelectedAddonIds([]);
     setNotificationMsg('');
   }
@@ -301,9 +304,9 @@ export function WashingBillingTab(props) {
   // ============================================================================
   // DYNAMIC BILLING CALCULATIONS (Driven by Operator Service & Pricing Config)
   // ============================================================================
-  let rate = 0;
+  let servicePrice = 0;
   if (selectedBag) {
-    rate = resolveServiceRatePerKg(selectedBag.serviceType, pricingConfig.services);
+    servicePrice = resolveServicePrice(selectedBag.serviceType, pricingConfig.services);
   }
 
   let minBillableKg = 0;
@@ -311,32 +314,23 @@ export function WashingBillingTab(props) {
     minBillableKg = Number(pricingConfig.weightRules.minBillableKg) || 0;
   }
 
-  let billableWeight = totalWeight;
-  if (billableWeight < minBillableKg) {
-    billableWeight = minBillableKg;
-  }
+  const baseServiceCost = Math.round(servicePrice * 100) / 100;
 
-  const baseServiceCost = Math.round(billableWeight * rate * 100) / 100;
-
-  let weightCalcSubtitle = totalWeight.toFixed(2) + ' kg @ ₱' + rate.toFixed(2) + '/kg';
-  if (totalWeight < minBillableKg) {
-    weightCalcSubtitle = totalWeight.toFixed(2) + ' kg weighed (Min ' + minBillableKg.toFixed(1) + ' kg) @ ₱' + rate.toFixed(2) + '/kg';
+  let weightCalcSubtitle = 'Scale weight: ' + totalWeight.toFixed(2) + ' kg • Fixed service price';
+  if (minBillableKg > 0 && totalWeight < minBillableKg) {
+    weightCalcSubtitle = 'Scale weight: ' + totalWeight.toFixed(2) + ' kg (Min ' + minBillableKg.toFixed(1) + ' kg) • Fixed service price';
   }
 
   const activeAddonsList = (pricingConfig.addons || []).filter(function (a) {
     return a.active;
   });
 
-  // Resolve Fabric Softener config item
-  let softenerItem = null;
   const autoAppliedAddons = [];
   const optionalToggleAddons = [];
 
   for (let idx = 0; idx < activeAddonsList.length; idx++) {
     const ad = activeAddonsList[idx];
-    if (ad.id === 'fabric_softener') {
-      softenerItem = ad;
-    } else if (ad.autoApply) {
+    if (ad.autoApply) {
       autoAppliedAddons.push(ad);
     } else {
       optionalToggleAddons.push(ad);
@@ -344,10 +338,6 @@ export function WashingBillingTab(props) {
   }
 
   let addonsRunningTotal = 0;
-
-  if (softenerItem && includeSoftener) {
-    addonsRunningTotal += Number(softenerItem.price) || 0;
-  }
 
   for (let aIdx = 0; aIdx < autoAppliedAddons.length; aIdx++) {
     addonsRunningTotal += Number(autoAppliedAddons[aIdx].price) || 0;
@@ -388,7 +378,6 @@ export function WashingBillingTab(props) {
       if (remainingList.length > 0) {
         setSelectedBag(remainingList[0]);
         setTotalWeight(Number(remainingList[0].defaultWeight) || 0);
-        setIncludeSoftener(Boolean(remainingList[0].fabricSoftener));
         setSelectedAddonIds([]);
       } else {
         setSelectedBag(null);
@@ -655,17 +644,6 @@ export function WashingBillingTab(props) {
                   );
                 })}
 
-                {/* Fabric Softener */}
-                {softenerItem && includeSoftener && (
-                  <div className="clean-line-row">
-                    <div className="line-meta">
-                      <span className="line-item-name">{softenerItem.label}</span>
-                      <span className="line-item-calc">{softenerItem.description || 'Customer preference'}</span>
-                    </div>
-                    <span className="line-item-price">₱{Number(softenerItem.price || 0).toFixed(2)}</span>
-                  </div>
-                )}
-
                 {/* Operator-Selected Optional Soap & Surcharges */}
                 {appliedOptionalAddons.map(function (optItem) {
                   return (
@@ -686,17 +664,6 @@ export function WashingBillingTab(props) {
               <span className="section-small-title">SOAP & ADDITIONAL CHARGES</span>
 
               <div className="clean-addons-row">
-                {softenerItem && (
-                  <button
-                    type="button"
-                    onClick={function () { setIncludeSoftener(!includeSoftener); }}
-                    className={getAddonChipClass(includeSoftener)}
-                  >
-                    <Plus size={13} />
-                    <span>{softenerItem.label} (+₱{Number(softenerItem.price || 0).toFixed(0)})</span>
-                  </button>
-                )}
-
                 {optionalToggleAddons.map(function (addon) {
                   const isSelected = selectedAddonIds.indexOf(addon.id) !== -1;
                   return (
