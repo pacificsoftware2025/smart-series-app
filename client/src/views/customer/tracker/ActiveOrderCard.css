@@ -148,13 +148,15 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 0.5rem;
 }
 
 .order-reference-group {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  flex-wrap: wrap;
+  gap: 0.45rem;
 }
 
 .order-ticket-id {
@@ -166,12 +168,15 @@
   border-radius: 9999px;
   border: 1px solid var(--amber-200);
   letter-spacing: 0.02em;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .order-ticket-time {
   font-size: 0.6875rem;
   color: var(--slate-400);
   font-weight: 600;
+  white-space: nowrap;
 }
 
 /* Live Pulsing Status Badge */
@@ -183,6 +188,8 @@
   border-radius: 9999px;
   font-size: 0.6875rem;
   font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .live-pulse-dot {

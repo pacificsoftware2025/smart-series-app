@@ -16,15 +16,66 @@ import { OperatorView } from './views/operator/OperatorView';
 //   else if (user.role === 'operator') renderOperatorView();
 //   else renderCustomerView();
 // ==============================================================================
+function readTrackedOrderIdFromUrl() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const trackParam = params.get('track');
+    if (trackParam) {
+      return trackParam.trim();
+    }
+  } catch (err) {
+    // Ignore URL parse issues
+  }
+  return '';
+}
+
 export default function App() {
   const auth = useAuth();
   const user = auth.user;
 
+  const [trackedOrderId, setTrackedOrderId] = useState(function () {
+    return readTrackedOrderIdFromUrl();
+  });
+
   // Manages which of the 2 customer tabs is currently active:
   // 'nearby' (Nearby Locker) or 'active_order' (Active Laundry Tracker)
-  const [activeTab, setActiveTab] = useState('nearby');
+  const [activeTab, setActiveTab] = useState(function () {
+    if (readTrackedOrderIdFromUrl()) {
+      return 'active_order';
+    }
+    return 'nearby';
+  });
 
-  // Guard Clause: If not logged in, render LoginView
+  function handleExitTracking() {
+    setTrackedOrderId('');
+    setActiveTab('nearby');
+    try {
+      const cleanUrl = window.location.pathname;
+      window.history.replaceState({}, document.title, cleanUrl);
+    } catch (err) {
+      // Ignore history error
+    }
+  }
+
+  // Public QR Tracking Route: If ?track=<orderId> is in the URL, open Active Order directly
+  if (!user && trackedOrderId) {
+    return (
+      <MobileShell
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        trackedOrderId={trackedOrderId}
+        onExitTracking={handleExitTracking}
+      >
+        <CustomerView
+          activeTab="active_order"
+          setActiveTab={setActiveTab}
+          trackedOrderId={trackedOrderId}
+        />
+      </MobileShell>
+    );
+  }
+
+  // Guard Clause: If not logged in and not tracking an order, render LoginView
   if (!user) {
     return <LoginView />;
   }
@@ -41,8 +92,16 @@ export default function App() {
 
   // Customer / Guest Route: Wrapped inside standard MobileShell frame
   return (
-    <MobileShell activeTab={activeTab} setActiveTab={setActiveTab}>
-      <CustomerView activeTab={activeTab} setActiveTab={setActiveTab} />
+    <MobileShell
+      activeTab={activeTab}
+      setActiveTab={setActiveTab}
+      trackedOrderId={trackedOrderId}
+    >
+      <CustomerView
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        trackedOrderId={trackedOrderId}
+      />
     </MobileShell>
   );
 }

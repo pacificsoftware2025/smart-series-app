@@ -18,6 +18,8 @@ export function MobileShell(props) {
   const children = props.children;
   const activeTab = props.activeTab;
   const setActiveTab = props.setActiveTab;
+  const trackedOrderId = props.trackedOrderId;
+  const onExitTracking = props.onExitTracking;
 
   const auth = useAuth();
   const user = auth.user;
@@ -128,6 +130,36 @@ export function MobileShell(props) {
               >
                 ACTIVE ORDER
               </button>
+            </div>
+          </header>
+        )}
+
+        {/* ------------------------------------------------------------- */}
+        {/* GUEST TRACKING HEADER (Shown when opened via Kiosk QR scan)   */}
+        {/* ------------------------------------------------------------- */}
+        {!user && trackedOrderId && (
+          <header className="app-header">
+            <div className="header-user-row">
+              <div className="user-profile-meta">
+                <div className="user-avatar-circle">
+                  QR
+                </div>
+                <div>
+                  <p className="greeting-text">Live Laundry Tracker</p>
+                  <h2 className="user-display-name">Order #{trackedOrderId}</h2>
+                </div>
+              </div>
+
+              {onExitTracking && (
+                <button
+                  type="button"
+                  onClick={onExitTracking}
+                  className="nav-tab-button"
+                  style={{ flex: 'none', padding: '6px 12px' }}
+                >
+                  Sign In
+                </button>
+              )}
             </div>
           </header>
         )}

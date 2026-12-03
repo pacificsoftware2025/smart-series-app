@@ -749,3 +749,37 @@ export async function saveOperatorPricing(operatorId, pricingPayload) {
   return data;
 }
 
+
+/**
+ * Fetches a single order by ID for live customer QR tracking (GET /api/orders/:id).
+ */
+export async function fetchOrderById(orderId) {
+  if (!orderId) {
+    return null;
+  }
+
+  const res = await fetch(`${BASE_URL}/orders/${encodeURIComponent(orderId)}`);
+  if (res.status === 404) {
+    return null;
+  }
+
+  let data = {};
+  try {
+    data = await res.json();
+  } catch (err) {
+    data = {};
+  }
+
+  if (!res.ok) {
+    let errorMsg = 'Failed to fetch order details.';
+    if (data && data.message) {
+      errorMsg = data.message;
+    }
+    throw new Error(errorMsg);
+  }
+
+  if (data && data.data) {
+    return data.data;
+  }
+  return null;
+}

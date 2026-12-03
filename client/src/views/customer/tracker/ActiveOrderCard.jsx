@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../../context/AuthContext';
-import { Clock, CheckCircle2, ShieldCheck, Truck, Lock, CreditCard, Key, PackageCheck, AlertCircle } from 'lucide-react';
+import { fetchOrderById } from '../../../services/api';
+import { Clock, CheckCircle2, ShieldCheck, Truck, Lock, CreditCard, Key, PackageCheck, AlertCircle, User, MapPin } from 'lucide-react';
 import inwashMachineIcon from '../../../assets/icons/inwash-machine.png';
 import './ActiveOrderCard.css';
 
@@ -215,6 +216,106 @@ function getBillBreakdown(order) {
   };
 }
 
+// Maps backend PostgreSQL order status string to 4-step tracker stage
+function mapStatusToStep(status) {
+  const normalized = String(status || '').toLowerCase();
+  if (normalized === 'in_transit' || normalized === 'collected') {
+    return 2;
+  }
+  if (normalized === 'in_wash' || normalized === 'washing' || normalized === 'processing') {
+    return 3;
+  }
+  if (normalized === 'ready_for_pickup' || normalized === 'ready' || normalized === 'completed') {
+    return 4;
+  }
+  return 1;
+}
+
+// Formats an ISO timestamp into a readable date/time string
+function formatOrderTimestamp(isoString) {
+  if (!isoString) {
+    return 'Just now';
+  }
+  try {
+    const dt = new Date(isoString);
+    return dt.toLocaleString('en-PH', {
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+  } catch (err) {
+    return String(isoString);
+  }
+}
+
+// Converts a backend PostgreSQL order row into the UI ticket shape
+function mapBackendOrderToCard(row) {
+  if (!row) {
+    return null;
+  }
+
+  let boxNum = row.pickup_box_number || row.dropoff_box_number || row.compartment_number || '01';
+  boxNum = String(boxNum).padStart(2, '0');
+
+  let weightValue = null;
+  if (row.weight_kg !== null && row.weight_kg !== undefined) {
+    const parsedWeight = parseFloat(row.weight_kg);
+    if (!isNaN(parsedWeight) && parsedWeight > 0) {
+      weightValue = parsedWeight;
+    }
+  }
+
+  let amountValue = null;
+  if (row.amount !== null && row.amount !== undefined) {
+    const parsedAmount = parseFloat(row.amount);
+    if (!isNaN(parsedAmount) && parsedAmount >= 0) {
+      amountValue = parsedAmount;
+    }
+  }
+
+  let estimatedReadyText = 'Today, 5:00 PM';
+  if (row.status === 'ready_for_pickup' || row.status === 'completed') {
+    estimatedReadyText = 'Ready Now';
+  }
+
+  let mappedOrderAddons = [];
+  if (Array.isArray(row.selected_addons)) {
+    mappedOrderAddons = row.selected_addons;
+  }
+
+  return {
+    id: row.id,
+    customerName: row.customer_name || 'Customer',
+    customerPhone: row.customer_phone || '',
+    customerEmail: row.customer_email || '',
+    stationId: row.station_id || '',
+    lockerNumber: boxNum,
+    serviceType: row.service_tier || 'Laundry Service',
+    loadSize: row.service_size || 'Standard',
+    temperature: row.temperature || 'Cold',
+    specialInstructions: row.special_instructions || '',
+    status: row.status || 'dropped_off',
+    stepNumber: mapStatusToStep(row.status),
+    weightKg: weightValue,
+    priceEstimate: amountValue,
+    isPaid: Boolean(row.is_paid),
+    claimPin: row.claim_pin || '',
+    selectedAddons: mappedOrderAddons,
+    createdAt: formatOrderTimestamp(row.created_at),
+    estimatedReady: estimatedReadyText,
+  };
+}
+
+// Splits a 6-digit claim PIN string into an array of characters
+function getPinDigitsList(claimPin) {
+  const clean = String(claimPin || '').replace(/\D/g, '');
+  if (clean.length === 6) {
+    return clean.split('');
+  }
+  return ['8', '4', '2', '0', '1', '9'];
+}
+
 // ==============================================================================
 // REACT COMPONENT: ActiveOrderCard
 // In Vanilla JS: A function that takes data and returns an HTML string / DOM tree.
@@ -224,10 +325,18 @@ function getBillBreakdown(order) {
 export function ActiveOrderCard(props) {
   // Props are function arguments passed by the parent component (CustomerView).
   const onSwitchToDropoff = props.onSwitchToDropoff;
+  const trackedOrderId = props.trackedOrderId || '';
 
   // useAuth() connects to our global user and order state in AuthContext.
   const auth = useAuth();
-  const activeOrder = auth.activeOrder;
+  const contextOrder = auth.activeOrder;
+
+  let targetOrderId = '';
+  if (trackedOrderId) {
+    targetOrderId = trackedOrderId;
+  } else if (contextOrder && contextOrder.id) {
+    targetOrderId = contextOrder.id;
+  }
 
   // ============================================================================
   // REACT STATE (useState) explained in Vanilla JS:
@@ -239,9 +348,99 @@ export function ActiveOrderCard(props) {
   //   Calling setCurrentStep(newStep) updates the variable AND instructs React
   //   to re-render this component automatically.
   // ============================================================================
+  const [liveOrder, setLiveOrder] = useState(null);
+  const [isLoadingOrder, setIsLoadingOrder] = useState(Boolean(trackedOrderId));
+  const [orderFetchError, setOrderFetchError] = useState('');
   const [currentStep, setCurrentStep] = useState(1); // 1 = Dropped, 2 = Transit, 3 = Wash, 4 = Ready/Pay
   const [selectedPayment, setSelectedPayment] = useState('GCash'); // Currently selected payment method
   const [isPaid, setIsPaid] = useState(false); // Tracks if Step 4 invoice has been paid
+
+  // Fetch live order data from backend API when tracking an order ID and poll every 10s
+  useEffect(function () {
+    if (!targetOrderId) {
+      setLiveOrder(null);
+      setIsLoadingOrder(false);
+      return undefined;
+    }
+
+    let isCancelled = false;
+
+    async function loadLiveOrder(showLoader) {
+      if (showLoader) {
+        setIsLoadingOrder(true);
+      }
+      try {
+        const row = await fetchOrderById(targetOrderId);
+        if (isCancelled) return;
+        if (row) {
+          const mapped = mapBackendOrderToCard(row);
+          setLiveOrder(mapped);
+          setCurrentStep(mapped.stepNumber);
+          setIsPaid(mapped.isPaid);
+          setOrderFetchError('');
+        } else if (trackedOrderId) {
+          setLiveOrder(null);
+          setOrderFetchError('Order #' + trackedOrderId + ' was not found.');
+        }
+      } catch (err) {
+        if (isCancelled) return;
+        if (trackedOrderId && !liveOrder) {
+          setOrderFetchError(err.message || 'Unable to load order details.');
+        }
+      } finally {
+        if (!isCancelled && showLoader) {
+          setIsLoadingOrder(false);
+        }
+      }
+    }
+
+    loadLiveOrder(true);
+    const pollId = setInterval(function () {
+      loadLiveOrder(false);
+    }, 10000);
+
+    return function () {
+      isCancelled = true;
+      clearInterval(pollId);
+    };
+  }, [targetOrderId]);
+
+  const activeOrder = liveOrder || contextOrder;
+
+  if (isLoadingOrder && !activeOrder) {
+    return (
+      <div className="empty-tracker-card">
+        <div className="empty-tracker-icon">
+          <Clock size={32} />
+        </div>
+        <div className="empty-tracker-content">
+          <h3 className="empty-tracker-title">Loading Order #{targetOrderId}...</h3>
+          <p className="empty-tracker-desc">
+            Fetching live laundry status and customer details from the server.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (orderFetchError && !activeOrder) {
+    return (
+      <div className="empty-tracker-card">
+        <div className="empty-tracker-icon">
+          <AlertCircle size={32} />
+        </div>
+        <div className="empty-tracker-content">
+          <h3 className="empty-tracker-title">Order Not Found</h3>
+          <p className="empty-tracker-desc">{orderFetchError}</p>
+        </div>
+        {onSwitchToDropoff && (
+          <button onClick={onSwitchToDropoff} className="empty-tracker-btn">
+            Go to Nearby Locker
+          </button>
+        )}
+      </div>
+    );
+  }
 
   // In Vanilla JS: if (!activeOrder) { container.innerHTML = '...'; return; }
   // In React: if no active order exists, we return the Empty State view early.
@@ -271,7 +470,7 @@ export function ActiveOrderCard(props) {
 
   // Event handler for simulating manual locker door opening after payment.
   function handleOpenLockerDoorClick() {
-    alert("Solenoid Relay Actuated: Locker Box #06 is now UNLOCKED. Please retrieve your clean laundry.");
+    alert("Solenoid Relay Actuated: Locker Box #{activeOrder.lockerNumber || '01'} is now UNLOCKED. Please retrieve your clean laundry.");
   }
 
   // Determine price and weight values from verified order data
@@ -295,8 +494,9 @@ export function ActiveOrderCard(props) {
     <div className="active-tracker-container">
       
       {/* ------------------------------------------------------------- */}
-      {/* DEV STAGE SIMULATOR (Subtle Developer Toolbar at the Top)     */}
+      {/* DEV STAGE SIMULATOR (Hidden for real QR-tracked customers)    */}
       {/* ------------------------------------------------------------- */}
+      {!trackedOrderId && (
       <div className="dev-simulator-bar">
         <div className="dev-simulator-label">
           <span>Simulation Preview:</span>
@@ -323,7 +523,7 @@ export function ActiveOrderCard(props) {
           >
             3. In Wash
           </button>
-          <button
+            <button
             type="button"
             onClick={function () { setCurrentStep(4); setIsPaid(false); }}
             className={getDevStepBtnClass(4, currentStep)}
@@ -332,6 +532,7 @@ export function ActiveOrderCard(props) {
           </button>
         </div>
       </div>
+      )}
 
       {/* ------------------------------------------------------------- */}
       {/* HERO STATUS PASS (Clean, Elevated Consumer Ticket Card)       */}
@@ -365,6 +566,25 @@ export function ActiveOrderCard(props) {
             <span>Est. Ready: <strong>{activeOrder.estimatedReady}</strong></span>
           </div>
         </div>
+
+        {/* Customer & Station Summary */}
+        {(activeOrder.customerName || activeOrder.stationId) && (
+          <div className="specs-note-callout" style={{ marginTop: 0, marginBottom: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 700, color: '#0f172a', fontSize: '13px' }}>
+              <User size={14} />
+              <span>{activeOrder.customerName || 'Customer'}</span>
+              {activeOrder.customerPhone && (
+                <span style={{ fontWeight: 500, color: '#64748b' }}> • {activeOrder.customerPhone}</span>
+              )}
+            </span>
+            {activeOrder.stationId && (
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px', fontWeight: 600, color: '#64748b' }}>
+                <MapPin size={13} />
+                <span>{activeOrder.stationId}</span>
+              </span>
+            )}
+          </div>
+        )}
 
         {/* ------------------------------------------------------------- */}
         {/* CONNECTED 4-STEP TIMELINE TRACK                               */}
@@ -427,7 +647,7 @@ export function ActiveOrderCard(props) {
                 {!isPaid && <Key size={13} />}
               </div>
               <span className={getStepLabelClass(4, currentStep, isPaid)}>Ready</span>
-              <span className="stepper-node-sub">Box #06</span>
+              <span className="stepper-node-sub">Box #{activeOrder.lockerNumber || '01'}</span>
             </div>
 
           </div>
@@ -521,6 +741,19 @@ export function ActiveOrderCard(props) {
             </div>
 
             {/* Special Instructions Note (Shown only when present) */}
+            {Array.isArray(activeOrder.selectedAddons) && activeOrder.selectedAddons.length > 0 && (
+              <div className="specs-note-callout" style={{ marginBottom: '8px' }}>
+                <span className="notes-label">Add-ons:</span>
+                <span className="notes-content">
+                  {activeOrder.selectedAddons.map(function (a) {
+                    const qty = Number(a.quantity || 1);
+                    const lbl = a.addon_name || a.label || 'Add-on';
+                    return qty + 'x ' + lbl;
+                  }).join(', ')}
+                </span>
+              </div>
+            )}
+
             {showSpecialNotes && (
               <div className="specs-note-callout">
                 <span className="notes-label">Special Notes:</span>
@@ -537,7 +770,7 @@ export function ActiveOrderCard(props) {
           <div className="checkout-invoice-card">
             <div className="invoice-header">
               <div className="invoice-tag">Locker Delivery Complete</div>
-              <h4 className="invoice-title">Clean Laundry Ready at Box #06</h4>
+              <h4 className="invoice-title">Clean Laundry Ready at Box #{activeOrder.lockerNumber || '01'}</h4>
               <p className="invoice-subtext">
                 Intake weight verified at {bill.weight} kg • Professional Care Package
               </p>
@@ -576,7 +809,7 @@ export function ActiveOrderCard(props) {
                 <div className="breakdown-row">
                   <div className="breakdown-item-info">
                     <span className="breakdown-item-name">Smart Locker Storage</span>
-                    <span className="breakdown-item-sub">Box #06 • UV-C Sanitized Compartment</span>
+                    <span className="breakdown-item-sub">Box #{activeOrder.lockerNumber || '01'} • UV-C Sanitized Compartment</span>
                   </div>
                   <span className="breakdown-free-badge">FREE</span>
                 </div>
@@ -626,7 +859,7 @@ export function ActiveOrderCard(props) {
               className="pay-checkout-cta-btn"
             >
               <CreditCard size={18} />
-              <span>Pay ₱{bill.totalAmount} & Unlock Box #06</span>
+              <span>Pay ₱{bill.totalAmount} & Unlock Box #{activeOrder.lockerNumber || '01'}</span>
             </button>
           </div>
         )}
@@ -643,7 +876,7 @@ export function ActiveOrderCard(props) {
             <div className="claim-text-center">
               <h3 className="claim-pass-title">Payment Confirmed</h3>
               <p className="claim-pass-subtitle">
-                Your fresh, folded laundry is waiting in <strong>Locker Box #06</strong>
+                Your fresh, folded laundry is waiting in <strong>Locker Box #{activeOrder.lockerNumber || '01'}</strong>
               </p>
             </div>
 
@@ -651,12 +884,13 @@ export function ActiveOrderCard(props) {
             <div className="claim-pin-wrapper">
               <span className="claim-pin-label">Locker Touchscreen PIN</span>
               <div className="claim-digits-grid">
-                <div className="digit-card">8</div>
-                <div className="digit-card">4</div>
-                <div className="digit-card">2</div>
-                <div className="digit-card">0</div>
-                <div className="digit-card">1</div>
-                <div className="digit-card">9</div>
+                {getPinDigitsList(activeOrder.claimPin).map(function (digit, idx) {
+                  return (
+                    <div key={idx} className="digit-card">
+                      {digit}
+                    </div>
+                  );
+                })}
               </div>
               <span className="claim-pin-help">
                 Enter PIN on the locker kiosk or tap below to unlock directly
@@ -669,7 +903,7 @@ export function ActiveOrderCard(props) {
               className="unlock-now-cta-btn"
             >
               <Lock size={18} />
-              <span>Tap to Open Locker Box #06 Now</span>
+              <span>Tap to Open Locker Box #{activeOrder.lockerNumber || '01'} Now</span>
             </button>
           </div>
         )}

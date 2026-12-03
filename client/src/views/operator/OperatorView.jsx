@@ -1,11 +1,10 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { 
   Box, 
   TrendingUp, 
   Activity, 
   LogOut, 
-  Building2, 
   CircleDot,
   ArrowRight,
   Search,
@@ -18,7 +17,8 @@ import {
   Loader2,
   Link2,
   Waves,
-  Tag
+  Tag,
+  Check
 } from 'lucide-react';
 import { WashingBillingTab } from './intake/WashingBillingTab';
 import { InWashTab } from './inwash/InWashTab';
@@ -86,7 +86,22 @@ export function OperatorView() {
   const [compartmentsList, setCompartmentsList] = useState([]);
   const [fleetStations, setFleetStations] = useState([]);
   const [activeStationId, setActiveStationId] = useState('');
+  const [isStationMenuOpen, setIsStationMenuOpen] = useState(false);
+  const stationMenuRef = useRef(null);
   const [isLoading, setIsLoading] = useState(true);
+
+  // Close custom station dropdown when clicking outside
+  useEffect(function () {
+    function handleOutsideClick(event) {
+      if (stationMenuRef.current && !stationMenuRef.current.contains(event.target)) {
+        setIsStationMenuOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleOutsideClick);
+    return function () {
+      document.removeEventListener('mousedown', handleOutsideClick);
+    };
+  }, []);
 
   // Poll live orders, compartments for the active station, and fleet list
   const loadDashboardData = useCallback(async function () {
@@ -112,15 +127,31 @@ export function OperatorView() {
       if (Array.isArray(stations) && stations.length > 0) {
         setFleetStations(stations);
         let stationToQuery = activeStationId;
+        const isAllMode = activeStationId === 'ALL';
         const exists = stations.some(function (s) {
           return s.id === activeStationId;
         });
-        if (!exists) {
+        if (!isAllMode && !exists) {
           stationToQuery = stations[0].id;
           setActiveStationId(stationToQuery);
         }
 
-        if (stationToQuery) {
+        if (isAllMode) {
+          const allCompsArrays = await Promise.all(
+            stations.map(function (st) {
+              return fetchStationCompartments(st.id);
+            })
+          );
+          const mergedComps = [];
+          for (let c = 0; c < allCompsArrays.length; c += 1) {
+            if (Array.isArray(allCompsArrays[c])) {
+              for (let j = 0; j < allCompsArrays[c].length; j += 1) {
+                mergedComps.push(allCompsArrays[c][j]);
+              }
+            }
+          }
+          setCompartmentsList(mergedComps);
+        } else if (stationToQuery) {
           const comps = await fetchStationCompartments(stationToQuery);
           if (Array.isArray(comps)) {
             setCompartmentsList(comps);
@@ -145,29 +176,8 @@ export function OperatorView() {
     return () => clearInterval(interval);
   }, [loadDashboardData]);
 
-  // Dynamic order counts from live database
-  let pendingPickupCount = 0;
-  let inTransitCount = 0;
-  let inWashCount = 0;
-  let completedCount = 0;
-  let totalRevenue = 0;
-  let pendingBillingCount = 0;
-
-  for (let i = 0; i < ordersList.length; i++) {
-    const o = ordersList[i];
-    if (o.status === 'dropped_off') pendingPickupCount++;
-    if (o.status === 'in_transit') inTransitCount++;
-    if (o.status === 'in_wash') inWashCount++;
-    if (o.status === 'completed') completedCount++;
-    if (o.status === 'dropped_off' || o.status === 'in_transit') {
-      pendingBillingCount++;
-    }
-    if (o.amount) {
-      totalRevenue += parseFloat(o.amount) || 0;
-    }
-  }
-
   // Active station resolution & dynamic capacity (strictly from live bound stations, zero fake defaults)
+  const isAllStationsSelected = activeStationId === 'ALL';
   let currentStation = null;
   if (fleetStations.length > 0) {
     const matched = fleetStations.find(function (s) {
@@ -180,14 +190,58 @@ export function OperatorView() {
     }
   }
 
-  const hasBoundStation = Boolean(currentStation);
-  const activeOrdersCount = ordersList.filter(function (o) {
+  const hasBoundStation = fleetStations.length > 0;
+
+  // Scope orders & KPIs to the selected locker station (or all stations when 'ALL' is chosen)
+  let scopedOrders = ordersList;
+  if (hasBoundStation && !isAllStationsSelected && currentStation && currentStation.id) {
+    scopedOrders = ordersList.filter(function (o) {
+      return o.station_id === currentStation.id;
+    });
+  }
+
+  // Dynamic order counts from live database (scoped to selected station or All)
+  let pendingPickupCount = 0;
+  let inTransitCount = 0;
+  let inWashCount = 0;
+  let completedCount = 0;
+  let totalRevenue = 0;
+  let pendingBillingCount = 0;
+
+  for (let i = 0; i < scopedOrders.length; i++) {
+    const o = scopedOrders[i];
+    if (o.status === 'dropped_off') pendingPickupCount++;
+    if (o.status === 'in_transit') inTransitCount++;
+    if (o.status === 'in_wash') inWashCount++;
+    if (o.status === 'completed') completedCount++;
+    if (o.status === 'dropped_off' || o.status === 'in_transit') {
+      pendingBillingCount++;
+    }
+    if (o.amount) {
+      totalRevenue += parseFloat(o.amount) || 0;
+    }
+  }
+
+  const activeOrdersCount = scopedOrders.filter(function (o) {
     return o.status !== 'completed';
   }).length;
 
+  let totalFleetDoors = 0;
+  for (let f = 0; f < fleetStations.length; f += 1) {
+    if (fleetStations[f].total_compartments) {
+      totalFleetDoors += Number(fleetStations[f].total_compartments);
+    }
+  }
+
   let totalLockers = 0;
   if (hasBoundStation) {
-    if (currentStation.total_compartments) {
+    if (isAllStationsSelected) {
+      if (totalFleetDoors > 0) {
+        totalLockers = totalFleetDoors;
+      } else {
+        totalLockers = compartmentsList.length;
+      }
+    } else if (currentStation && currentStation.total_compartments) {
       totalLockers = Number(currentStation.total_compartments);
     } else {
       totalLockers = compartmentsList.length;
@@ -260,9 +314,11 @@ export function OperatorView() {
 
   let activeStationLabel = 'No Locker Bound';
   if (hasBoundStation) {
-    if (currentStation.name) {
+    if (isAllStationsSelected) {
+      activeStationLabel = 'All Stations (' + fleetStations.length + ')';
+    } else if (currentStation && currentStation.name) {
       activeStationLabel = currentStation.name;
-    } else {
+    } else if (currentStation) {
       activeStationLabel = currentStation.id;
     }
   }
@@ -297,8 +353,8 @@ export function OperatorView() {
     }
   }
 
-  // Filter recent orders based on search & tab
-  const filteredOrders = ordersList.filter(function (order) {
+  // Filter recent orders based on selected station, search & tab
+  const filteredOrders = scopedOrders.filter(function (order) {
     if (searchQuery && searchQuery.trim() !== '') {
       const q = searchQuery.toLowerCase();
       const matchId = order.id ? order.id.toLowerCase().indexOf(q) !== -1 : false;
@@ -452,35 +508,128 @@ export function OperatorView() {
         {/* Top Header Row with Station Identity & Quick Actions */}
         <header className="canvas-header-row">
           <div className="canvas-header-left">
-            <div className="canvas-hub-icon">
-              <Building2 size={18} color="#ea580c" />
-            </div>
             <div className="canvas-title-group">
               {hasBoundStation && (
-                <div className="canvas-station-select-wrapper">
-                  <select
-                    value={activeStationId}
-                    onChange={function (e) { setActiveStationId(e.target.value); }}
-                    className="canvas-station-dropdown"
-                    aria-label="Select Station"
-                  >
-                    {fleetStations.map(function (st) {
-                      let doorCount = 16;
-                      if (st.total_compartments) {
-                        doorCount = st.total_compartments;
+                <div className="canvas-station-select-wrapper" ref={stationMenuRef}>
+                  {(function () {
+                    let currentName = 'Station';
+                    let currentId = activeStationId;
+                    let currentDoors = 16;
+
+                    if (isAllStationsSelected) {
+                      currentName = 'All Stations';
+                      currentId = 'ALL';
+                      if (totalFleetDoors > 0) {
+                        currentDoors = totalFleetDoors;
+                      } else {
+                        currentDoors = totalLockers;
                       }
-                      let displayLabel = st.id;
-                      if (st.name) {
-                        displayLabel = st.name;
+                    } else if (currentStation) {
+                      if (currentStation.name) {
+                        currentName = currentStation.name;
+                      } else if (currentStation.id) {
+                        currentName = currentStation.id;
                       }
-                      return (
-                        <option key={st.id} value={st.id}>
-                          {displayLabel} ({st.id}) — {doorCount} Doors
-                        </option>
-                      );
-                    })}
-                  </select>
-                  <ChevronDown size={14} className="canvas-station-dropdown-icon" />
+                      if (currentStation.id) {
+                        currentId = currentStation.id;
+                      }
+                      if (currentStation.total_compartments) {
+                        currentDoors = currentStation.total_compartments;
+                      }
+                    }
+
+                    let triggerClass = 'canvas-station-trigger';
+                    let chevronClass = 'canvas-station-dropdown-icon';
+                    if (isStationMenuOpen) {
+                      triggerClass = 'canvas-station-trigger is-open';
+                      chevronClass = 'canvas-station-dropdown-icon is-open';
+                    }
+
+                    return (
+                      <button
+                        type="button"
+                        onClick={function () { setIsStationMenuOpen(!isStationMenuOpen); }}
+                        className={triggerClass}
+                        aria-label="Select Station"
+                        aria-expanded={isStationMenuOpen}
+                      >
+                        <span className="canvas-station-name">{currentName}</span>
+                        <span className="canvas-station-code">{currentId}</span>
+                        <span className="canvas-station-doors">{currentDoors} Doors</span>
+                        <ChevronDown size={15} className={chevronClass} />
+                      </button>
+                    );
+                  })()}
+
+                  {isStationMenuOpen && (
+                    <div className="canvas-station-menu" role="listbox">
+                      {(function () {
+                        let allOptionClass = 'canvas-station-option';
+                        if (isAllStationsSelected) {
+                          allOptionClass = 'canvas-station-option is-selected';
+                        }
+                        return (
+                          <button
+                            key="ALL"
+                            type="button"
+                            role="option"
+                            aria-selected={isAllStationsSelected}
+                            className={allOptionClass}
+                            onClick={function () {
+                              setActiveStationId('ALL');
+                              setIsStationMenuOpen(false);
+                            }}
+                          >
+                            <div className="canvas-station-option-info">
+                              <span className="canvas-station-option-name">All Stations</span>
+                              <span className="canvas-station-option-meta">
+                                ALL • {totalFleetDoors} Doors across {fleetStations.length} stations
+                              </span>
+                            </div>
+                            {isAllStationsSelected && <Check size={14} color="#ea580c" />}
+                          </button>
+                        );
+                      })()}
+
+                      {fleetStations.map(function (st) {
+                        let doorCount = 16;
+                        if (st.total_compartments) {
+                          doorCount = st.total_compartments;
+                        }
+                        let displayLabel = st.id;
+                        if (st.name) {
+                          displayLabel = st.name;
+                        }
+                        const isSelected = st.id === activeStationId;
+                        let optionClass = 'canvas-station-option';
+                        if (isSelected) {
+                          optionClass = 'canvas-station-option is-selected';
+                        }
+
+                        return (
+                          <button
+                            key={st.id}
+                            type="button"
+                            role="option"
+                            aria-selected={isSelected}
+                            className={optionClass}
+                            onClick={function () {
+                              setActiveStationId(st.id);
+                              setIsStationMenuOpen(false);
+                            }}
+                          >
+                            <div className="canvas-station-option-info">
+                              <span className="canvas-station-option-name">{displayLabel}</span>
+                              <span className="canvas-station-option-meta">
+                                {st.id} • {doorCount} Doors
+                              </span>
+                            </div>
+                            {isSelected && <Check size={14} color="#ea580c" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
               {!hasBoundStation && (
@@ -640,7 +789,7 @@ export function OperatorView() {
                     onClick={function () { setTableFilter('all'); }}
                     className={getTableFilterClass('all')}
                   >
-                    <span>All Orders ({ordersList.length})</span>
+                    <span>All Orders ({scopedOrders.length})</span>
                   </button>
                   <button
                     type="button"
@@ -748,14 +897,24 @@ export function OperatorView() {
         )}
 
         {/* VIEW 3: LOCKER MONITORING HARDWARE GRID */}
-        {activeNav === 'lockers' && (
-          <LockerMonitoringTab 
-            stationId={activeStationId} 
-            totalDoors={totalLockers}
-            hasBoundStation={hasBoundStation}
-            onNavigateToBinding={function () { setActiveNav('binding'); }}
-          />
-        )}
+        {activeNav === 'lockers' && (function () {
+          let monitorStationId = '';
+          let monitorDoors = totalLockers;
+          if (currentStation) {
+            monitorStationId = currentStation.id;
+            if (currentStation.total_compartments) {
+              monitorDoors = Number(currentStation.total_compartments);
+            }
+          }
+          return (
+            <LockerMonitoringTab 
+              stationId={monitorStationId} 
+              totalDoors={monitorDoors}
+              hasBoundStation={hasBoundStation}
+              onNavigateToBinding={function () { setActiveNav('binding'); }}
+            />
+          );
+        })()}
 
         {/* VIEW 4: LAUNDRY LOCKER BINDING & PROVISIONING */}
         {activeNav === 'binding' && (

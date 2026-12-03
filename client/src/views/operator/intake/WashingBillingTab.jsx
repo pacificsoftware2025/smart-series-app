@@ -97,6 +97,11 @@ function mapOrderToBag(order, pricingConfig) {
     stationDisplay = 'Station ' + order.station_id;
   }
 
+  let mappedAddons = [];
+  if (Array.isArray(order.selected_addons)) {
+    mappedAddons = order.selected_addons;
+  }
+
   return {
     bagTag: tagCode,
     orderId: order.id,
@@ -110,6 +115,7 @@ function mapOrderToBag(order, pricingConfig) {
     specialInstructions: order.special_instructions || 'Standard care',
     ratePerKg: rate,
     defaultWeight: defaultWt,
+    selectedAddons: mappedAddons,
     status: bagStatus,
   };
 }
@@ -339,6 +345,20 @@ export function WashingBillingTab(props) {
 
   let addonsRunningTotal = 0;
 
+  let customerRequestedAddons = [];
+  if (selectedBag && Array.isArray(selectedBag.selectedAddons)) {
+    customerRequestedAddons = selectedBag.selectedAddons;
+  }
+
+  for (let cIdx = 0; cIdx < customerRequestedAddons.length; cIdx++) {
+    const custAddon = customerRequestedAddons[cIdx];
+    let custLineAmt = Number(custAddon.unit_price || custAddon.price || 0) * Number(custAddon.quantity || 1);
+    if (custAddon.line_total !== undefined && custAddon.line_total !== null) {
+      custLineAmt = Number(custAddon.line_total) || 0;
+    }
+    addonsRunningTotal += custLineAmt || 0;
+  }
+
   for (let aIdx = 0; aIdx < autoAppliedAddons.length; aIdx++) {
     addonsRunningTotal += Number(autoAppliedAddons[aIdx].price) || 0;
   }
@@ -406,336 +426,380 @@ export function WashingBillingTab(props) {
     alert('Printing care tag for Order #' + selectedBag.orderId + ' / ' + selectedBag.bagTag + ' (' + totalWeight + ' kg)...');
   }
 
+  function handlePresetWeight(kgValue) {
+    setTotalWeight(Math.round(kgValue * 10) / 10);
+  }
+
   return (
-    <div className="clean-intake-layout">
+    <div className="wb-workspace">
       {/* --------------------------------------------------------------- */}
-      {/* LEFT COLUMN: LIST OF ALL PENDING BAGS                           */}
+      {/* LEFT SIDEBAR: INCOMING INTAKE QUEUE                             */}
       {/* --------------------------------------------------------------- */}
-      <div className="clean-bags-panel">
-        <form onSubmit={handleBarcodeSubmit} className="clean-search-bar">
-          <Search size={15} className="clean-search-icon" />
+      <aside className="wb-queue-panel">
+        <div className="wb-queue-header">
+          <div className="wb-queue-title-row">
+            <h4 className="wb-queue-heading">Intake Queue</h4>
+            <span className="wb-queue-count">{bagsList.length}</span>
+          </div>
+          <span className="wb-queue-sub">Select an incoming bag to weigh and bill</span>
+        </div>
+
+        <form onSubmit={handleBarcodeSubmit} className="wb-search-bar">
+          <Search size={14} className="wb-search-icon" />
           <input
             type="text"
             value={scannedInput}
             onChange={function (e) { setScannedInput(e.target.value); }}
-            placeholder="Search Order # or Bag Tag..."
-            className="clean-search-field"
+            placeholder="Find Order # or Bag Tag..."
+            className="wb-search-field"
           />
-          <button type="submit" className="clean-search-btn">
+          <button type="submit" className="wb-search-btn">
             Find
           </button>
         </form>
 
-        <div className="clean-panel-header">
-          <div className="panel-title-row">
-            <h4 className="panel-heading">Pending Bags</h4>
-            <span className="panel-badge">{bagsList.length}</span>
-          </div>
-          <span className="panel-subtext">Select a bag to weigh and bill</span>
-        </div>
-
         {isLoading && (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '2rem', gap: '0.5rem', color: '#64748b' }}>
+          <div className="wb-queue-empty">
             <Loader2 size={16} className="relay-spinner" />
-            <span style={{ fontSize: '0.8125rem' }}>Fetching incoming orders...</span>
+            <span>Loading incoming orders...</span>
           </div>
         )}
 
         {!isLoading && bagsList.length === 0 && (
-          <div style={{ padding: '2rem 1rem', textAlign: 'center', color: '#64748b' }}>
-            <PackageCheck size={28} color="#059669" style={{ margin: '0 auto 0.5rem' }} />
-            <p style={{ fontSize: '0.875rem', fontWeight: 600, color: '#0f172a' }}>All Bags Processed</p>
-            <p style={{ fontSize: '0.75rem' }}>No incoming bags currently awaiting intake.</p>
+          <div className="wb-queue-empty-box">
+            <PackageCheck size={26} color="#10b981" />
+            <p className="wb-empty-title">All Bags Processed</p>
+            <p className="wb-empty-desc">No incoming bags currently awaiting intake.</p>
           </div>
         )}
 
         {!isLoading && bagsList.length > 0 && (
-          <div className="clean-bags-list">
+          <div className="wb-bags-list">
             {bagsList.map(function (bag) {
               const isWashActive = bag.status === 'in_wash';
+              const isSelected = selectedBag && selectedBag.orderId === bag.orderId;
+              let cardClass = 'wb-bag-item';
+              if (isSelected) {
+                cardClass = 'wb-bag-item is-selected';
+              }
 
               return (
-                <div
+                <button
                   key={bag.orderId}
+                  type="button"
                   onClick={function () { handleSelectBag(bag); }}
-                  className={getBagItemClass(bag)}
+                  className={cardClass}
                 >
-                  <div className="bag-card-header-row">
-                    <div className="bag-id-group">
-                      <span className="bag-order-pill">{bag.orderId}</span>
-                      <span className="bag-customer-bold">{bag.customerName}</span>
-                    </div>
-                    <span className="bag-code-chip">{bag.bagTag}</span>
-                  </div>
-
-                  <div className="bag-card-details-row">
-                    <span className="bag-location-text">Box #{bag.lockerNumber} • {bag.serviceType}</span>
-
+                  <div className="wb-bag-top">
+                    <span className="wb-bag-order-id">{bag.orderId}</span>
                     {isWashActive && (
-                      <span className="clean-status-pill pill-purple">
-                        In Wash
-                      </span>
+                      <span className="wb-status-tag tag-wash">In Wash</span>
                     )}
                     {!isWashActive && (
-                      <span className="clean-status-pill pill-amber">
-                        Pending
-                      </span>
+                      <span className="wb-status-tag tag-pending">Pending</span>
                     )}
                   </div>
-                </div>
+
+                  <div className="wb-bag-customer">{bag.customerName}</div>
+
+                  <div className="wb-bag-meta">
+                    <span>Box #{bag.lockerNumber} • {bag.serviceType}</span>
+                    <span className="wb-bag-tag-code">{bag.bagTag}</span>
+                  </div>
+                </button>
               );
             })}
           </div>
         )}
-      </div>
+      </aside>
 
       {/* --------------------------------------------------------------- */}
-      {/* RIGHT COLUMN: BILLING TERMINAL                                  */}
+      {/* RIGHT WORKBENCH: WEIGHING, ADD-ONS & LIVE INVOICE               */}
       {/* --------------------------------------------------------------- */}
-      <div className="clean-pos-panel">
+      <section className="wb-terminal-panel">
         {notificationMsg !== '' && (
-          <div className="clean-notification-toast">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flex: 1 }}>
-              <CheckCircle2 size={16} color="#059669" />
+          <div className="wb-toast">
+            <div className="wb-toast-left">
+              <CheckCircle2 size={16} color="#10b981" />
               <span>{notificationMsg}</span>
             </div>
             {onNavigateToInWash && (
               <button
                 type="button"
                 onClick={onNavigateToInWash}
-                className="clean-view-inwash-btn"
+                className="wb-toast-link"
               >
-                <span>View In Wash Tab →</span>
+                View In Wash →
               </button>
             )}
           </div>
         )}
 
         {selectedBag && (
-          <div className="clean-pos-card">
-            <div className="clean-pos-topbar">
+          <div className="wb-card">
+            {/* Workstation Header */}
+            <div className="wb-card-header">
               <div>
-                <h3 className="clean-pos-title">Billing</h3>
-                <p className="clean-pos-sub">Verify scale weight and confirm customer invoice</p>
+                <h3 className="wb-card-title">Washing &amp; Billing</h3>
+                <p className="wb-card-sub">Verify scale weight, apply charges, and start wash cycle</p>
               </div>
 
-              <div className="clean-topbar-badges">
+              <div className="wb-header-actions">
                 {onNavigateToPricing && (
                   <button
                     type="button"
                     onClick={onNavigateToPricing}
-                    className="clean-addon-chip"
-                    style={{ padding: '5px 10px' }}
+                    className="wb-edit-rates-btn"
                   >
-                    <Tag size={12} />
+                    <Tag size={13} />
                     <span>Edit Rates</span>
                   </button>
                 )}
-                <div className="clean-order-pill">
-                  <span className="pill-prefix">ORDER</span>
-                  <span className="pill-code">{selectedBag.orderId}</span>
-                </div>
-                <div className="clean-tag-pill">
-                  {selectedBag.bagTag}
+                <div className="wb-order-badge">
+                  <span className="wb-order-badge-label">ORDER</span>
+                  <span className="wb-order-badge-val">{selectedBag.orderId}</span>
                 </div>
               </div>
             </div>
 
-            <div className="clean-summary-grid">
-              <div className="summary-col">
-                <span className="summary-label">ORDER NUMBER</span>
-                <span className="summary-value order-id-highlight">{selectedBag.orderId}</span>
-                <span className="summary-sub">Tag: {selectedBag.bagTag}</span>
+            {/* 4-Column Customer & Order Strip */}
+            <div className="wb-meta-grid">
+              <div className="wb-meta-cell">
+                <span className="wb-meta-label">CUSTOMER</span>
+                <span className="wb-meta-value">{selectedBag.customerName}</span>
+                <span className="wb-meta-sub">{selectedBag.customerPhone}</span>
               </div>
-
-              <div className="summary-col">
-                <span className="summary-label">CUSTOMER</span>
-                <span className="summary-value">{selectedBag.customerName}</span>
-                <span className="summary-sub">{selectedBag.customerPhone}</span>
+              <div className="wb-meta-cell">
+                <span className="wb-meta-label">COMPARTMENT</span>
+                <span className="wb-meta-value">Box #{selectedBag.lockerNumber}</span>
+                <span className="wb-meta-sub">{selectedBag.stationName}</span>
               </div>
-
-              <div className="summary-col">
-                <span className="summary-label">SOURCE COMPARTMENT</span>
-                <span className="summary-value">Box #{selectedBag.lockerNumber}</span>
-                <span className="summary-sub">{selectedBag.stationName}</span>
+              <div className="wb-meta-cell">
+                <span className="wb-meta-label">SERVICE PACKAGE</span>
+                <span className="wb-meta-value">{selectedBag.serviceType}</span>
+                <span className="wb-meta-sub">{selectedBag.loadSizeTier} • {selectedBag.temperature}</span>
               </div>
-
-              <div className="summary-col">
-                <span className="summary-label">SERVICE TIER</span>
-                <span className="summary-value">{selectedBag.serviceType}</span>
-                <span className="summary-sub">{selectedBag.temperature}</span>
+              <div className="wb-meta-cell">
+                <span className="wb-meta-label">BAG TAG</span>
+                <span className="wb-meta-value wb-mono">{selectedBag.bagTag}</span>
+                <span className="wb-meta-sub">Special: {selectedBag.specialInstructions}</span>
               </div>
             </div>
 
-            <div className="clean-notes-line">
-              <span className="notes-tag">Special Notes:</span>
-              <span className="notes-text">"{selectedBag.specialInstructions}"</span>
-            </div>
-
-            <div className="clean-divider"></div>
-
-            {/* 1. TOTAL WEIGHT CONTROLS */}
-            <div className="clean-weight-section">
-              <div className="weight-label-col">
-                <span className="weight-title">Total Weight</span>
-                <span className="weight-sub">
-                  Actual verified scale reading (Min billable: {minBillableKg.toFixed(1)} kg)
-                </span>
-              </div>
-
-              <div className="weight-controls-wrap">
-                <div className="clean-stepper-box">
-                  <button
-                    type="button"
-                    onClick={function () { handleWeightAdjust(-0.1); }}
-                    className="clean-step-btn"
-                    title="Minus 0.1 kg"
-                  >
-                    <Minus size={14} />
-                  </button>
-                  <input
-                    type="number"
-                    step="0.1"
-                    min="0"
-                    max="25"
-                    value={totalWeight}
-                    onChange={handleDirectWeightChange}
-                    className="clean-weight-input"
-                  />
-                  <span className="clean-weight-unit">kg</span>
-                  <button
-                    type="button"
-                    onClick={function () { handleWeightAdjust(0.1); }}
-                    className="clean-step-btn"
-                    title="Plus 0.1 kg"
-                  >
-                    <Plus size={14} />
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <div className="clean-divider"></div>
-
-            {/* 2. BILLING SUMMARY */}
-            <div className="clean-line-items-section">
-              <span className="section-small-title">BILLING SUMMARY</span>
-
-              <div className="clean-lines-list">
-                {/* Primary Service */}
-                <div className="clean-line-row">
-                  <div className="line-meta">
-                    <span className="line-item-name">{selectedBag.serviceType}</span>
-                    <span className="line-item-calc">{weightCalcSubtitle}</span>
+            {/* 2-Column Workbench Body: Controls (Left) + Live Invoice (Right) */}
+            <div className="wb-body-split">
+              {/* LEFT: Scale Weight & Add-ons */}
+              <div className="wb-controls-col">
+                <div className="wb-section-box">
+                  <div className="wb-section-head">
+                    <span className="wb-section-label">1. SCALE WEIGHT (KG)</span>
+                    <span className="wb-section-hint">Min billable: {minBillableKg.toFixed(1)} kg</span>
                   </div>
-                  <span className="line-item-price">₱{baseServiceCost.toFixed(2)}</span>
+
+                  <div className="wb-scale-row">
+                    <button
+                      type="button"
+                      onClick={function () { handleWeightAdjust(-0.1); }}
+                      className="wb-step-btn"
+                      title="Decrease 0.1 kg"
+                    >
+                      <Minus size={15} />
+                    </button>
+
+                    <div className="wb-scale-input-wrap">
+                      <input
+                        type="number"
+                        step="0.1"
+                        min="0"
+                        max="25"
+                        value={totalWeight}
+                        onChange={handleDirectWeightChange}
+                        className="wb-scale-input"
+                      />
+                      <span className="wb-scale-unit">kg</span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={function () { handleWeightAdjust(0.1); }}
+                      className="wb-step-btn"
+                      title="Increase 0.1 kg"
+                    >
+                      <Plus size={15} />
+                    </button>
+                  </div>
+
+                  <div className="wb-preset-row">
+                    {[3, 5, 7, 10].map(function (presetKg) {
+                      let presetClass = 'wb-preset-btn';
+                      if (Math.abs(totalWeight - presetKg) < 0.05) {
+                        presetClass = 'wb-preset-btn is-active';
+                      }
+                      return (
+                        <button
+                          key={presetKg}
+                          type="button"
+                          onClick={function () { handlePresetWeight(presetKg); }}
+                          className={presetClass}
+                        >
+                          {presetKg} kg
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
-                {/* Auto-Included Soap / Consumables */}
-                {autoAppliedAddons.map(function (autoItem) {
-                  return (
-                    <div key={autoItem.id} className="clean-line-row">
-                      <div className="line-meta">
-                        <span className="line-item-name">{autoItem.label}</span>
-                        <span className="line-item-calc">{autoItem.description || 'Included per wash load'}</span>
-                      </div>
-                      <span className="line-item-price">₱{Number(autoItem.price || 0).toFixed(2)}</span>
-                    </div>
-                  );
-                })}
+                <div className="wb-section-box">
+                  <div className="wb-section-head">
+                    <span className="wb-section-label">2. ADD-ONS &amp; SURCHARGES</span>
+                    <span className="wb-section-hint">{selectedAddonIds.length} selected</span>
+                  </div>
 
-                {/* Operator-Selected Optional Soap & Surcharges */}
-                {appliedOptionalAddons.map(function (optItem) {
-                  return (
-                    <div key={optItem.id} className="clean-line-row highlight">
-                      <div className="line-meta">
-                        <span className="line-item-name">{optItem.label}</span>
-                        <span className="line-item-calc">{optItem.description || 'Additional wash item'}</span>
-                      </div>
-                      <span className="line-item-price">₱{Number(optItem.price || 0).toFixed(2)}</span>
+                  {optionalToggleAddons.length === 0 && (
+                    <div className="wb-addons-empty">
+                      No optional add-ons configured in Service &amp; Pricing.
                     </div>
-                  );
-                })}
+                  )}
+
+                  {optionalToggleAddons.length > 0 && (
+                    <div className="wb-addons-grid">
+                      {optionalToggleAddons.map(function (addon) {
+                        const isSelected = selectedAddonIds.indexOf(addon.id) !== -1;
+                        let chipClass = 'wb-addon-btn';
+                        if (isSelected) {
+                          chipClass = 'wb-addon-btn is-selected';
+                        }
+                        return (
+                          <button
+                            key={addon.id}
+                            type="button"
+                            onClick={function () { handleToggleOptionalAddon(addon.id); }}
+                            className={chipClass}
+                          >
+                            <span className="wb-addon-name">{addon.label}</span>
+                            <span className="wb-addon-price">+₱{Number(addon.price || 0).toFixed(0)}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
 
-            {/* 3. SOAP & ADDITIONAL CHARGES CHIPS */}
-            <div className="clean-addons-block">
-              <span className="section-small-title">SOAP & ADDITIONAL CHARGES</span>
+              {/* RIGHT: Live Invoice & Actions */}
+              <div className="wb-invoice-col">
+                <div className="wb-invoice-box">
+                  <div className="wb-invoice-head">
+                    <span className="wb-section-label">LIVE INVOICE SUMMARY</span>
+                    <span className="wb-invoice-tag">PHP</span>
+                  </div>
 
-              <div className="clean-addons-row">
-                {optionalToggleAddons.map(function (addon) {
-                  const isSelected = selectedAddonIds.indexOf(addon.id) !== -1;
-                  return (
+                  <div className="wb-invoice-lines">
+                    <div className="wb-invoice-row">
+                      <div className="wb-line-info">
+                        <span className="wb-line-title">{selectedBag.serviceType}</span>
+                        <span className="wb-line-sub">{weightCalcSubtitle}</span>
+                      </div>
+                      <span className="wb-line-amt">₱{baseServiceCost.toFixed(2)}</span>
+                    </div>
+
+                    {customerRequestedAddons.map(function (custItem, cRowIdx) {
+                      const itemQty = Number(custItem.quantity || 1);
+                      const unitAmt = Number(custItem.unit_price || custItem.price || 0);
+                      let lineAmt = unitAmt * itemQty;
+                      if (custItem.line_total !== undefined && custItem.line_total !== null) {
+                        lineAmt = Number(custItem.line_total) || 0;
+                      }
+                      const itemTitle = custItem.addon_name || custItem.label || 'Add-on';
+                      return (
+                        <div key={'cust_addon_' + cRowIdx} className="wb-invoice-row is-addon">
+                          <div className="wb-line-info">
+                            <span className="wb-line-title">{itemQty}x {itemTitle}</span>
+                            <span className="wb-line-sub">Customer kiosk selection • ₱{unitAmt.toFixed(2)} each</span>
+                          </div>
+                          <span className="wb-line-amt">₱{lineAmt.toFixed(2)}</span>
+                        </div>
+                      );
+                    })}
+
+                    {autoAppliedAddons.map(function (autoItem) {
+                      return (
+                        <div key={autoItem.id} className="wb-invoice-row">
+                          <div className="wb-line-info">
+                            <span className="wb-line-title">{autoItem.label}</span>
+                            <span className="wb-line-sub">{autoItem.description || 'Included per wash load'}</span>
+                          </div>
+                          <span className="wb-line-amt">₱{Number(autoItem.price || 0).toFixed(2)}</span>
+                        </div>
+                      );
+                    })}
+
+                    {appliedOptionalAddons.map(function (optItem) {
+                      return (
+                        <div key={optItem.id} className="wb-invoice-row is-addon">
+                          <div className="wb-line-info">
+                            <span className="wb-line-title">{optItem.label}</span>
+                            <span className="wb-line-sub">{optItem.description || 'Optional add-on'}</span>
+                          </div>
+                          <span className="wb-line-amt">₱{Number(optItem.price || 0).toFixed(2)}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="wb-total-banner">
+                    <div>
+                      <span className="wb-total-label">TOTAL AMOUNT DUE</span>
+                      <span className="wb-total-note">12% VAT included • SMS sent on confirm</span>
+                    </div>
+                    <span className="wb-total-value">₱{totalAmountDue}</span>
+                  </div>
+
+                  <div className="wb-actions-stack">
                     <button
-                      key={addon.id}
                       type="button"
-                      onClick={function () { handleToggleOptionalAddon(addon.id); }}
-                      className={getAddonChipClass(isSelected)}
+                      onClick={handleNotifyAndStartWash}
+                      disabled={isProcessing}
+                      className="wb-primary-btn"
                     >
-                      <Plus size={13} />
-                      <span>{addon.label} (+₱{Number(addon.price || 0).toFixed(0)})</span>
+                      <Bell size={16} />
+                      {isProcessing && <span>Notifying Client...</span>}
+                      {!isProcessing && <span>Notify Customer &amp; Start Wash</span>}
                     </button>
-                  );
-                })}
+
+                    <button
+                      type="button"
+                      onClick={handlePrintTag}
+                      className="wb-secondary-btn"
+                    >
+                      <Printer size={15} />
+                      <span>Print Care Tag</span>
+                    </button>
+                  </div>
+                </div>
               </div>
-            </div>
-
-            <div className="clean-divider"></div>
-
-            {/* 4. TOTAL ROW & ACTIONS */}
-            <div className="clean-total-row">
-              <div className="total-label-wrap">
-                <span className="clean-total-label">Total Amount Due</span>
-                <span className="clean-total-vat">Includes 12% VAT • Customer receives SMS</span>
-              </div>
-              <div className="clean-total-price">
-                ₱{totalAmountDue}
-              </div>
-            </div>
-
-            <div className="clean-actions-row">
-              <button
-                type="button"
-                onClick={handlePrintTag}
-                className="clean-print-btn"
-              >
-                <Printer size={15} />
-                <span>Print Tag</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleNotifyAndStartWash}
-                disabled={isProcessing}
-                className="clean-start-wash-btn"
-              >
-                <Bell size={16} />
-                {isProcessing && <span>Notifying Client...</span>}
-                {!isProcessing && <span>Notify Customer & Start Wash</span>}
-              </button>
             </div>
           </div>
         )}
 
         {!selectedBag && (
-          <div className="clean-pos-card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '380px', color: '#64748b' }}>
-            <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
-              <p style={{ margin: 0 }}>Select a laundry bag from the left list to calculate billing and start wash cycle.</p>
-              {onNavigateToPricing && (
-                <button
-                  type="button"
-                  onClick={onNavigateToPricing}
-                  className="clean-addon-chip"
-                >
-                  <Tag size={13} />
-                  <span>Configure Service & Soap Pricing →</span>
-                </button>
-              )}
-            </div>
+          <div className="wb-card wb-empty-workstation">
+            <p className="wb-empty-ws-text">
+              Select a laundry bag from the Intake Queue to weigh, calculate billing, and start washing.
+            </p>
+            {onNavigateToPricing && (
+              <button
+                type="button"
+                onClick={onNavigateToPricing}
+                className="wb-edit-rates-btn"
+              >
+                <Tag size={13} />
+                <span>Configure Service &amp; Pricing →</span>
+              </button>
+            )}
           </div>
         )}
-      </div>
+      </section>
     </div>
   );
 }

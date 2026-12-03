@@ -77,7 +77,10 @@ export function CustomerView(props) {
       {/* If activeTab is 'active_order', show the ActiveOrderCard.     */}
       {/* ------------------------------------------------------------- */}
       {activeTab === 'active_order' && (
-        <ActiveOrderCard onSwitchToDropoff={function () { setActiveTab('nearby'); }} />
+        <ActiveOrderCard
+          trackedOrderId={props.trackedOrderId}
+          onSwitchToDropoff={function () { setActiveTab('nearby'); }}
+        />
       )}
 
       {/* ------------------------------------------------------------- */}

@@ -38,7 +38,7 @@
   align-items: center;
   gap: 0.65rem;
   padding: 0.5rem;
-  border-radius: 10px;
+  border-radius: 0;
   border: 1px solid #e2e8f0;
   background-color: #ffffff;
   margin-bottom: 1rem;
@@ -54,7 +54,7 @@
 .sidebar-avatar-wrap {
   width: 34px;
   height: 34px;
-  border-radius: 8px;
+  border-radius: 0;
   background-color: #0f172a;
   color: #ffffff;
   display: flex;
@@ -102,7 +102,7 @@
   gap: 0.5rem;
   background-color: #f1f5f9;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 0;
   padding: 0.45rem 0.65rem;
   margin-bottom: 1.25rem;
   transition: all 0.15s ease;
@@ -137,7 +137,7 @@
   color: #94a3b8;
   background-color: #e2e8f0;
   padding: 0.05rem 0.35rem;
-  border-radius: 4px;
+  border-radius: 0;
   font-family: monospace;
 }
 
@@ -155,7 +155,7 @@
   gap: 0.65rem;
   width: 100%;
   padding: 0.55rem 0.75rem;
-  border-radius: 8px;
+  border-radius: 0;
   border: none;
   background: transparent;
   color: #475569;
@@ -184,7 +184,7 @@
   color: #ea580c;
   background-color: #fff7ed;
   padding: 0.1rem 0.45rem;
-  border-radius: 9999px;
+  border-radius: 0;
 }
 
 .pill-gray {
@@ -215,7 +215,7 @@
   font-size: 0.8125rem;
   color: #64748b;
   cursor: pointer;
-  border-radius: 6px;
+  border-radius: 0;
   transition: background-color 0.15s ease;
 }
 
@@ -234,7 +234,7 @@
   background: transparent;
   border: none;
   cursor: pointer;
-  border-radius: 6px;
+  border-radius: 0;
   font-weight: 600;
   text-align: left;
   transition: background-color 0.15s ease;
@@ -281,7 +281,7 @@
 .canvas-hub-icon {
   width: 36px;
   height: 36px;
-  border-radius: 10px;
+  border-radius: 0;
   background-color: #fff7ed;
   border: 1px solid #ffedd5;
   display: flex;
@@ -308,36 +308,120 @@
   align-items: center;
 }
 
-.canvas-station-dropdown {
-  appearance: none;
-  -webkit-appearance: none;
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  padding: 2px 22px 2px 0;
-  font-size: 1.15rem;
-  font-weight: 800;
-  color: #0f172a;
-  letter-spacing: -0.01em;
+.canvas-station-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  background-color: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 0;
+  padding: 0.5rem 0.85rem;
   cursor: pointer;
   outline: none;
-  transition: all 0.15s ease;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
-.canvas-station-dropdown:hover {
+.canvas-station-trigger:hover,
+.canvas-station-trigger.is-open {
+  border-color: #ea580c;
+  background-color: #fff7ed;
+}
+
+.canvas-station-name {
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #0f172a;
+  letter-spacing: 0.01em;
+}
+
+.canvas-station-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
   color: #ea580c;
+  background-color: #ffedd5;
+  padding: 2px 6px;
+  border-radius: 0;
 }
 
-.canvas-station-dropdown:focus {
-  border-color: #cbd5e1;
-  background-color: #f8fafc;
-  padding-left: 6px;
+.canvas-station-doors {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #64748b;
+  padding-left: 0.35rem;
+  border-left: 1px solid #e2e8f0;
 }
 
 .canvas-station-dropdown-icon {
+  color: #64748b;
+  transition: transform 0.15s ease, color 0.15s ease;
+}
+
+.canvas-station-dropdown-icon.is-open {
+  transform: rotate(180deg);
+  color: #ea580c;
+}
+
+.canvas-station-menu {
   position: absolute;
-  right: 2px;
-  pointer-events: none;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 100%;
+  width: max-content;
+  background-color: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 0;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+}
+
+.canvas-station-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  padding: 0.65rem 0.85rem;
+  background-color: #ffffff;
+  border: none;
+  border-left: 3px solid transparent;
+  border-bottom: 1px solid #f1f5f9;
+  border-radius: 0;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.canvas-station-option:last-child {
+  border-bottom: none;
+}
+
+.canvas-station-option:hover {
+  background-color: #f8fafc;
+}
+
+.canvas-station-option.is-selected {
+  background-color: #fff7ed;
+  border-left-color: #ea580c;
+}
+
+.canvas-station-option-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.canvas-station-option-name {
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.canvas-station-option-meta {
+  font-size: 0.72rem;
+  font-weight: 600;
   color: #64748b;
 }
 
@@ -365,7 +449,7 @@
   background-color: #fff7ed;
   border: 1px solid #fed7aa;
   padding: 0.15rem 0.55rem;
-  border-radius: 9999px;
+  border-radius: 0;
 }
 
 .metric-unbound-btn {
@@ -377,7 +461,7 @@
   font-size: 0.875rem;
   font-weight: 700;
   padding: 0.35rem 0.75rem;
-  border-radius: 8px;
+  border-radius: 0;
   cursor: pointer;
   transition: all 0.15s ease;
 }
@@ -405,7 +489,7 @@
 .canvas-live-dot {
   width: 6px;
   height: 6px;
-  border-radius: 9999px;
+  border-radius: 0;
   background-color: #10b981;
 }
 
@@ -423,7 +507,7 @@
   background-color: #0f172a;
   color: #ffffff;
   border: none;
-  border-radius: 9999px;
+  border-radius: 0;
   padding: 0.45rem 1rem;
   font-size: 0.8125rem;
   font-weight: 600;
@@ -444,7 +528,7 @@
 .top-metrics-card-strip {
   background-color: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 14px;
+  border-radius: 0;
   padding: 1.25rem 1.75rem;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -541,7 +625,7 @@
 .triad-card {
   background-color: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 14px;
+  border-radius: 0;
   padding: 1.25rem;
   cursor: pointer;
   transition: all 0.15s ease;
@@ -586,7 +670,7 @@
 .triad-dot {
   width: 7px;
   height: 7px;
-  border-radius: 9999px;
+  border-radius: 0;
 }
 
 .dot-orange {
@@ -663,7 +747,7 @@
 .orders-table-card {
   background-color: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 14px;
+  border-radius: 0;
   overflow: hidden;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
 }
@@ -765,7 +849,7 @@
   font-size: 0.725rem;
   font-weight: 600;
   padding: 0.22rem 0.6rem;
-  border-radius: 6px;
+  border-radius: 0;
   line-height: 1.2;
   white-space: nowrap;
   letter-spacing: -0.01em;
@@ -774,7 +858,7 @@
 .order-status-badge .badge-dot {
   width: 6px;
   height: 6px;
-  border-radius: 9999px;
+  border-radius: 0;
   flex-shrink: 0;
 }
 

@@ -715,7 +715,7 @@ export function ServicePricingTab(props) {
 
             <div className="pricing-items-list">
               {services.length === 0 && (
-                <div style={{ padding: '1rem', textAlign: 'center', color: '#64748b', fontSize: '0.8125rem', background: '#f8fafc', borderRadius: '8px', border: '1px dashed #cbd5e1' }}>
+                <div style={{ padding: '1rem', textAlign: 'center', color: '#64748b', fontSize: '0.8125rem', background: '#f8fafc', borderRadius: '0', border: '1px dashed #cbd5e1' }}>
                   No laundry services configured yet. Add your first service tier below.
                 </div>
               )}
@@ -968,7 +968,7 @@ export function ServicePricingTab(props) {
 
             <div className="pricing-items-list">
               {addons.length === 0 && (
-                <div style={{ padding: '1rem', textAlign: 'center', color: '#64748b', fontSize: '0.8125rem', background: '#f8fafc', borderRadius: '8px', border: '1px dashed #cbd5e1' }}>
+                <div style={{ padding: '1rem', textAlign: 'center', color: '#64748b', fontSize: '0.8125rem', background: '#f8fafc', borderRadius: '0', border: '1px dashed #cbd5e1' }}>
                   No soap, softener, or surcharge items configured yet. Add an item below.
                 </div>
               )}

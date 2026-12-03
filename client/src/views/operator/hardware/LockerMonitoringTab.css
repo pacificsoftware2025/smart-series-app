@@ -19,7 +19,7 @@
   gap: 1rem;
   background-color: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 12px;
+  border-radius: 0;
   padding: 0.65rem 1.25rem;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
 }
@@ -38,7 +38,7 @@
   gap: 0.4rem;
   background-color: #f8fafc;
   border: 1px solid #e2e8f0;
-  border-radius: 8px;
+  border-radius: 0;
   padding: 0.35rem 0.65rem;
   transition: all 0.15s ease;
 }
@@ -73,7 +73,7 @@
   display: flex;
   align-items: center;
   background-color: #f1f5f9;
-  border-radius: 8px;
+  border-radius: 0;
   padding: 3px;
   gap: 2px;
 }
@@ -88,7 +88,7 @@
   font-size: 0.75rem;
   font-weight: 600;
   color: #64748b;
-  border-radius: 6px;
+  border-radius: 0;
   cursor: pointer;
   transition: all 0.15s ease;
 }
@@ -103,21 +103,21 @@
 .dot-green {
   width: 6px;
   height: 6px;
-  border-radius: 9999px;
+  border-radius: 0;
   background-color: #10b981;
 }
 
 .dot-amber {
   width: 6px;
   height: 6px;
-  border-radius: 9999px;
+  border-radius: 0;
   background-color: #f59e0b;
 }
 
 .dot-slate {
   width: 6px;
   height: 6px;
-  border-radius: 9999px;
+  border-radius: 0;
   background-color: #64748b;
 }
 
@@ -129,7 +129,7 @@
   padding: 0.35rem 0.75rem;
   background-color: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 8px;
+  border-radius: 0;
   font-size: 0.75rem;
   font-weight: 600;
   color: #475569;
@@ -149,7 +149,7 @@
 .locker-kpi-strip {
   background-color: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 12px;
+  border-radius: 0;
   padding: 1rem 1.5rem;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -259,7 +259,7 @@
 .modern-locker-card {
   background-color: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 12px;
+  border-radius: 0;
   padding: 0.85rem 1rem;
   display: flex;
   flex-direction: column;
@@ -322,14 +322,14 @@
   background-color: #f8fafc;
   border: 1px solid #e2e8f0;
   padding: 0.1rem 0.4rem;
-  border-radius: 6px;
+  border-radius: 0;
 }
 
 .size-badge {
   font-size: 0.625rem;
   font-weight: 700;
   padding: 0.1rem 0.4rem;
-  border-radius: 4px;
+  border-radius: 0;
 }
 
 .size-small {
@@ -355,7 +355,7 @@
   font-size: 0.625rem;
   font-weight: 700;
   padding: 0.12rem 0.5rem;
-  border-radius: 9999px;
+  border-radius: 0;
   line-height: 1;
 }
 
@@ -396,7 +396,7 @@
 .avail-green-dot {
   width: 6px;
   height: 6px;
-  border-radius: 9999px;
+  border-radius: 0;
   background-color: #10b981;
 }
 
@@ -493,7 +493,7 @@
 .maint-slate-dot {
   width: 7px;
   height: 7px;
-  border-radius: 9999px;
+  border-radius: 0;
   background-color: #64748b;
 }
 
@@ -536,7 +536,7 @@
   justify-content: center;
   gap: 0.35rem;
   padding: 0.35rem 0.65rem;
-  border-radius: 6px;
+  border-radius: 0;
   font-size: 0.6875rem;
   font-weight: 600;
   cursor: pointer;
@@ -588,7 +588,7 @@
 
 .locker-inspector-card {
   background-color: #ffffff;
-  border-radius: 16px;
+  border-radius: 0;
   border: 1px solid #e2e8f0;
   width: 480px;
   max-width: 90vw;
@@ -631,7 +631,7 @@
   color: #94a3b8;
   cursor: pointer;
   padding: 4px;
-  border-radius: 6px;
+  border-radius: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -656,7 +656,7 @@
   gap: 0.75rem;
   background-color: #f8fafc;
   border: 1px solid #e2e8f0;
-  border-radius: 10px;
+  border-radius: 0;
   padding: 0.85rem 1rem;
 }
 
@@ -692,7 +692,7 @@
 
 .inspector-occupied-details {
   border: 1px solid #e2e8f0;
-  border-radius: 10px;
+  border-radius: 0;
   padding: 1rem;
   background-color: #ffffff;
 }
@@ -737,7 +737,7 @@
   gap: 0.85rem;
   background-color: #f0fdf4;
   border: 1px solid #bbf7d0;
-  border-radius: 10px;
+  border-radius: 0;
   padding: 1rem;
 }
 
@@ -761,7 +761,7 @@
   gap: 0.85rem;
   background-color: #f8fafc;
   border: 1px solid #cbd5e1;
-  border-radius: 10px;
+  border-radius: 0;
   padding: 1rem;
 }
 
@@ -813,7 +813,7 @@
   align-items: center;
   gap: 0.45rem;
   padding: 0.55rem 1.15rem;
-  border-radius: 8px;
+  border-radius: 0;
   font-size: 0.8125rem;
   font-weight: 700;
   cursor: pointer;

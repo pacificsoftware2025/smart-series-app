@@ -310,7 +310,7 @@ export function LockerMonitoringTab({ stationId = '', totalDoors, hasBoundStatio
           style={{
             backgroundColor: '#ffffff',
             border: '1px solid #e2e8f0',
-            borderRadius: '16px',
+            borderRadius: '0',
             padding: '3rem 2rem',
             textAlign: 'center',
             display: 'flex',
@@ -323,7 +323,7 @@ export function LockerMonitoringTab({ stationId = '', totalDoors, hasBoundStatio
             style={{
               width: '48px',
               height: '48px',
-              borderRadius: '12px',
+              borderRadius: '0',
               backgroundColor: '#fff7ed',
               border: '1px solid #fed7aa',
               display: 'flex',
@@ -349,7 +349,7 @@ export function LockerMonitoringTab({ stationId = '', totalDoors, hasBoundStatio
                 backgroundColor: '#ea580c',
                 color: '#ffffff',
                 border: 'none',
-                borderRadius: '10px',
+                borderRadius: '0',
                 padding: '0.6rem 1.25rem',
                 fontSize: '0.8125rem',
                 fontWeight: 700,
@@ -477,7 +477,7 @@ export function LockerMonitoringTab({ stationId = '', totalDoors, hasBoundStatio
       )}
 
       {errorMsg && (
-        <div style={{ padding: '0.75rem 1rem', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '8px', color: '#dc2626', fontSize: '0.8125rem', marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+        <div style={{ padding: '0.75rem 1rem', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '0', color: '#dc2626', fontSize: '0.8125rem', marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
           <AlertCircle size={15} />
           <span>{errorMsg}</span>
         </div>
