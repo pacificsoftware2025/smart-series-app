@@ -783,3 +783,31 @@ export async function fetchOrderById(orderId) {
   }
   return null;
 }
+
+/**
+ * Marks an in-wash order as ready_for_delivery for the Rider Delivery queue.
+ * Route: POST /api/orders/:id/ready-for-delivery
+ */
+export async function markOrderReadyForDelivery(orderId) {
+  const res = await fetch(`${BASE_URL}/orders/${encodeURIComponent(orderId)}/ready-for-delivery`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+  });
+
+  let data = {};
+  try {
+    data = await res.json();
+  } catch (err) {
+    data = {};
+  }
+
+  if (!res.ok) {
+    let errorMsg = 'Failed to mark order ready for delivery.';
+    if (data && data.message) {
+      errorMsg = data.message;
+    }
+    throw new Error(errorMsg);
+  }
+
+  return data;
+}

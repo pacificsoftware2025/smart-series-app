@@ -280,6 +280,9 @@ export function OperatorView() {
     if (status === 'dropped_off') {
       return 'order-status-badge badge-amber';
     }
+    if (status === 'ready_for_delivery') {
+      return 'order-status-badge badge-orange';
+    }
     if (status === 'ready_for_pickup') {
       return 'order-status-badge badge-orange';
     }

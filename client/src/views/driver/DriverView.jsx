@@ -134,8 +134,10 @@ export function DriverView() {
         const droppedOff = allOrders.filter(o => o.status === 'dropped_off');
         setPendingOrders(droppedOff.map(mapPendingOrder));
 
-        // 2. Deliveries: orders with status 'in_wash' or 'in_transit' returning clean
-        const toDeliver = allOrders.filter(o => o.status === 'in_wash');
+        // 2. Deliveries: ONLY orders with status 'ready_for_delivery' appear in Rider For Delivery tab
+        const toDeliver = allOrders.filter(function (o) {
+          return o.status === 'ready_for_delivery';
+        });
         setDeliveryOrders(toDeliver.map(mapDeliveryOrder));
 
         // 3. Completed count

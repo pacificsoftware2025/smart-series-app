@@ -1,20 +1,4 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { 
-  Box, 
-  Lock, 
-  Unlock, 
-  RefreshCw, 
-  Clock, 
-  User, 
-  Search,
-  CheckCircle2, 
-  ShieldCheck, 
-  AlertCircle, 
-  X,
-  Loader2,
-  Power,
-  Wrench
-} from 'lucide-react';
 import { fetchStationCompartments, updateCompartmentStatus } from '../../../services/api';
 import './LockerMonitoringTab.css';
 
@@ -44,23 +28,21 @@ function capitalizeSize(size) {
 
 // ==============================================================================
 // REACT COMPONENT: LockerMonitoringTab
-// Live Enterprise-grade Locker Monitoring Workstation:
-// - Live PostgreSQL hardware telemetry for all 16 locker compartments
-// - Live occupancy, available counts, and door security monitoring
-// - Remote door pop & relock controls for operator maintenance
+// Clean, symbol-free Locker Monitoring Workstation:
+// - Live PostgreSQL hardware telemetry for all locker compartments
+// - Sharp 0px corners matching the redesigned Operator Dashboard
+// - Zero decorative symbols/icons, zero emojis, zero ternary operators
 // ==============================================================================
 export function LockerMonitoringTab({ stationId = '', totalDoors, hasBoundStation = true, onNavigateToBinding }) {
   const [lockersList, setLockersList] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState(null);
-  const [activeFilter, setActiveFilter] = useState('all'); // 'all' | 'available' | 'occupied'
+  const [activeFilter, setActiveFilter] = useState('all'); // 'all' | 'available' | 'occupied' | 'maintenance'
   const [searchQuery, setSearchQuery] = useState('');
   const [actuatingBox, setActuatingBox] = useState(null);
-  // Tracks which box is currently saving an activate/deactivate change (prevents double-clicks)
   const [togglingBox, setTogglingBox] = useState(null);
   const [selectedBox, setSelectedBox] = useState(null);
-  const [lastRefreshed, setLastRefreshed] = useState('Just now');
-  const [doorOverrides, setDoorOverrides] = useState({}); // { [boxNumber]: boolean (isOpen) }
+  const [doorOverrides, setDoorOverrides] = useState({});
 
   // Load live telemetry from cloud backend
   const loadTelemetry = useCallback(async function (isManual = false) {
@@ -72,11 +54,22 @@ export function LockerMonitoringTab({ stationId = '', totalDoors, hasBoundStatio
     try {
       const data = await fetchStationCompartments(stationId);
       if (Array.isArray(data)) {
-        setLockersList(function (prev) {
+        setLockersList(function () {
           return data.map(function (c) {
             const boxNum = String(c.box_number).padStart(2, '0');
-            const prevBox = prev.find(p => p.boxNumber === boxNum);
             const isDoorOpen = doorOverrides[boxNum] || false;
+
+            let formattedDropped = null;
+            if (c.dropped_time) {
+              formattedDropped = formatRelativeTime(c.dropped_time);
+            }
+
+            let resolvedService = null;
+            if (c.service_tier) {
+              resolvedService = c.service_tier;
+            } else if (c.status === 'occupied') {
+              resolvedService = 'Standard Laundry';
+            }
 
             return {
               boxNumber: boxNum,
@@ -85,8 +78,8 @@ export function LockerMonitoringTab({ stationId = '', totalDoors, hasBoundStatio
               orderId: c.current_order_id || null,
               customerName: c.customer_name || null,
               customerPhone: c.customer_phone || null,
-              droppedTime: c.dropped_time ? formatRelativeTime(c.dropped_time) : null,
-              serviceType: c.service_tier || (c.status === 'occupied' ? 'Standard Laundry' : null),
+              droppedTime: formattedDropped,
+              serviceType: resolvedService,
               doorClosed: !isDoorOpen,
               solenoidLocked: !isDoorOpen,
               sensorClean: true,
@@ -95,7 +88,6 @@ export function LockerMonitoringTab({ stationId = '', totalDoors, hasBoundStatio
         });
         setErrorMsg(null);
       }
-      setLastRefreshed(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
     } catch (err) {
       console.warn('[LockerMonitoringTab] Telemetry fetch error:', err);
       if (isManual) {
@@ -104,53 +96,44 @@ export function LockerMonitoringTab({ stationId = '', totalDoors, hasBoundStatio
     } finally {
       setIsLoading(false);
     }
-  }, [doorOverrides, stationId]);
+  }, [doorOverrides, stationId, hasBoundStation]);
 
   // Initial load and 5-second polling interval
-  useEffect(() => {
+  useEffect(function () {
     loadTelemetry();
     const interval = setInterval(function () {
       loadTelemetry();
     }, 5000);
-    return () => clearInterval(interval);
+    return function () {
+      clearInterval(interval);
+    };
   }, [loadTelemetry, stationId]);
 
-  // Helper functions: replaces ternary operators with readable if/else blocks
   function getFilterBtnClass(filterName) {
     if (activeFilter === filterName) {
-      return 'locker-filter-pill active';
+      return 'lm-filter-btn is-active';
     }
-    return 'locker-filter-pill';
+    return 'lm-filter-btn';
   }
 
   function getCardClass(box) {
-    let base = 'modern-locker-card';
+    let base = 'lm-card';
     if (box.status === 'available') {
-      base = base + ' card-available';
+      base = base + ' is-available';
     }
     if (box.status === 'occupied') {
-      base = base + ' card-occupied';
+      base = base + ' is-occupied';
     }
     if (box.status === 'maintenance') {
-      base = base + ' card-maintenance';
+      base = base + ' is-maintenance';
     }
     if (!box.doorClosed) {
-      base = base + ' door-is-open';
+      base = base + ' is-door-open';
     }
     if (selectedBox && selectedBox.boxNumber === box.boxNumber) {
-      base = base + ' selected';
+      base = base + ' is-selected';
     }
     return base;
-  }
-
-  function getSizeBadgeClass(size) {
-    if (size === 'Large') {
-      return 'size-badge size-large';
-    }
-    if (size === 'Medium') {
-      return 'size-badge size-medium';
-    }
-    return 'size-badge size-small';
   }
 
   // Filter and search logic
@@ -174,11 +157,9 @@ export function LockerMonitoringTab({ stationId = '', totalDoors, hasBoundStatio
     if (activeFilter === 'available') {
       return box.status === 'available';
     }
-
     if (activeFilter === 'occupied') {
       return box.status === 'occupied';
     }
-
     if (activeFilter === 'maintenance') {
       return box.status === 'maintenance';
     }
@@ -206,15 +187,20 @@ export function LockerMonitoringTab({ stationId = '', totalDoors, hasBoundStatio
   }
 
   const totalLockers = lockersList.length || totalDoors || 4;
-  const occupancyPercent = totalLockers > 0 ? Math.round((occupiedCount / totalLockers) * 100) : 0;
+  let occupancyPercent = 0;
+  if (totalLockers > 0) {
+    occupancyPercent = Math.round((occupiedCount / totalLockers) * 100);
+  }
 
-  // Remote Door Unlock Trigger (operator assistance)
+  // Remote Door Unlock Trigger
   function handleRemoteUnlock(e, boxNumber) {
     e.stopPropagation();
     setActuatingBox(boxNumber);
 
     setTimeout(function () {
-      setDoorOverrides(prev => Object.assign({}, prev, { [boxNumber]: true }));
+      setDoorOverrides(function (prev) {
+        return Object.assign({}, prev, { [boxNumber]: true });
+      });
       setLockersList(function (prev) {
         return prev.map(function (box) {
           if (box.boxNumber === boxNumber) {
@@ -233,7 +219,9 @@ export function LockerMonitoringTab({ stationId = '', totalDoors, hasBoundStatio
   // Remote Door Lock Trigger
   function handleRelock(e, boxNumber) {
     e.stopPropagation();
-    setDoorOverrides(prev => Object.assign({}, prev, { [boxNumber]: false }));
+    setDoorOverrides(function (prev) {
+      return Object.assign({}, prev, { [boxNumber]: false });
+    });
     setLockersList(function (prev) {
       return prev.map(function (box) {
         if (box.boxNumber === boxNumber) {
@@ -251,8 +239,7 @@ export function LockerMonitoringTab({ stationId = '', totalDoors, hasBoundStatio
     loadTelemetry(true);
   }
 
-  // Activates ('available') or deactivates ('maintenance') a compartment door in PostgreSQL.
-  // Works like an async fetch() click listener in Vanilla JS, updating React state on success.
+  // Activates ('available') or deactivates ('maintenance') a compartment door in PostgreSQL
   async function handleToggleCompartmentActive(e, box) {
     if (e && e.stopPropagation) {
       e.stopPropagation();
@@ -305,56 +292,17 @@ export function LockerMonitoringTab({ stationId = '', totalDoors, hasBoundStatio
 
   if (!hasBoundStation || !stationId) {
     return (
-      <div className="locker-monitoring-container">
-        <div
-          style={{
-            backgroundColor: '#ffffff',
-            border: '1px solid #e2e8f0',
-            borderRadius: '0',
-            padding: '3rem 2rem',
-            textAlign: 'center',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            gap: '0.75rem',
-          }}
-        >
-          <div
-            style={{
-              width: '48px',
-              height: '48px',
-              borderRadius: '0',
-              backgroundColor: '#fff7ed',
-              border: '1px solid #fed7aa',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: '#ea580c',
-            }}
-          >
-            <Box size={22} />
-          </div>
-          <h3 style={{ margin: 0, fontSize: '1.125rem', fontWeight: 800, color: '#0f172a' }}>
-            No Locker Station Bound
-          </h3>
-          <p style={{ margin: 0, fontSize: '0.875rem', color: '#64748b', maxWidth: '420px', lineHeight: 1.5 }}>
+      <div className="lm-page">
+        <div className="lm-state-box">
+          <h3 className="lm-state-title">No Locker Station Bound</h3>
+          <p className="lm-state-sub">
             Bind a physical laundry locker station first to view live compartment occupancy and door status.
           </p>
           {onNavigateToBinding && (
             <button
               type="button"
               onClick={onNavigateToBinding}
-              style={{
-                marginTop: '0.5rem',
-                backgroundColor: '#ea580c',
-                color: '#ffffff',
-                border: 'none',
-                borderRadius: '0',
-                padding: '0.6rem 1.25rem',
-                fontSize: '0.8125rem',
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
+              className="lm-btn-primary"
             >
               Go to Laundry Locker Binding
             </button>
@@ -365,129 +313,114 @@ export function LockerMonitoringTab({ stationId = '', totalDoors, hasBoundStatio
   }
 
   return (
-    <div className="locker-monitoring-container">
-      
-      {/* --------------------------------------------------------------- */}
-      {/* 1. TOP METRICS STRIP                                            */}
-      {/* --------------------------------------------------------------- */}
-      <div className="locker-kpi-strip">
-        <div className="kpi-strip-item">
-          <span className="kpi-strip-label">AVAILABLE LOCKERS</span>
-          <div className="kpi-strip-value text-green">
-            {availableCount} <span className="kpi-total">/ {totalLockers}</span>
-          </div>
-          <span className="kpi-strip-sub">Ready for customer drop-off</span>
+    <div className="lm-page">
+      {/* 1. HEADER */}
+      <div className="lm-header">
+        <div>
+          <h2 className="lm-title">Locker Monitoring</h2>
+          <p className="lm-subtitle">
+            Live compartment status, occupancy, and door controls for station {stationId}
+          </p>
         </div>
 
-        <div className="kpi-strip-item">
-          <span className="kpi-strip-label">OCCUPIED LOCKERS</span>
-          <div className="kpi-strip-value text-amber">
-            {occupiedCount} <span className="kpi-total">({occupancyPercent}%)</span>
+        <button
+          type="button"
+          onClick={handleRefreshClick}
+          className="lm-btn-secondary"
+        >
+          Refresh Telemetry
+        </button>
+      </div>
+
+      {/* 2. BORDERED 3-CELL KPI STRIP */}
+      <div className="lm-kpi-strip">
+        <div className="lm-kpi-cell">
+          <span className="lm-kpi-label">AVAILABLE LOCKERS</span>
+          <div className="lm-kpi-val is-green">
+            {availableCount} <span className="lm-kpi-denom">/ {totalLockers}</span>
           </div>
-          <span className="kpi-strip-sub">Active drop-offs awaiting pickup</span>
+          <span className="lm-kpi-sub">Ready for customer drop-off</span>
         </div>
 
-        <div className="kpi-strip-item item-last">
-          <span className="kpi-strip-label">DOOR STATUS</span>
-          <div className="kpi-strip-value">
-            {openDoorCount === 0 && (
-              <span className="kpi-closed-text">All Closed</span>
-            )}
-            {openDoorCount > 0 && (
-              <span className="kpi-open-text">{openDoorCount} Open</span>
-            )}
+        <div className="lm-kpi-cell">
+          <span className="lm-kpi-label">OCCUPIED LOCKERS</span>
+          <div className="lm-kpi-val is-orange">
+            {occupiedCount} <span className="lm-kpi-denom">({occupancyPercent}%)</span>
           </div>
-          <span className="kpi-strip-sub">
+          <span className="lm-kpi-sub">Active orders in compartments</span>
+        </div>
+
+        <div className="lm-kpi-cell">
+          <span className="lm-kpi-label">DOOR STATUS</span>
+          <div className="lm-kpi-val">
+            {openDoorCount === 0 && <span className="is-slate">All Closed</span>}
+            {openDoorCount > 0 && <span className="is-green">{openDoorCount} Open</span>}
+          </div>
+          <span className="lm-kpi-sub">
             {openDoorCount === 0 && `All ${totalLockers} compartments secured`}
             {openDoorCount > 0 && `${openDoorCount} compartment door(s) open`}
           </span>
         </div>
       </div>
 
-      {/* --------------------------------------------------------------- */}
-      {/* 2. FILTER & SEARCH TOOLBAR                                      */}
-      {/* --------------------------------------------------------------- */}
-      <div className="telemetry-control-bar">
-        {/* Left: Filter Pills */}
-        <div className="filter-pills-group">
+      {/* 3. FILTER & SEARCH TOOLBAR */}
+      <div className="lm-toolbar">
+        <div className="lm-filter-group">
           <button
             type="button"
             onClick={function () { setActiveFilter('all'); }}
             className={getFilterBtnClass('all')}
           >
-            <span>All {totalLockers}</span>
+            All ({totalLockers})
           </button>
           <button
             type="button"
             onClick={function () { setActiveFilter('available'); }}
             className={getFilterBtnClass('available')}
           >
-            <span className="dot-green"></span>
-            <span>Available ({availableCount})</span>
+            Available ({availableCount})
           </button>
           <button
             type="button"
             onClick={function () { setActiveFilter('occupied'); }}
             className={getFilterBtnClass('occupied')}
           >
-            <span className="dot-amber"></span>
-            <span>Occupied ({occupiedCount})</span>
+            Occupied ({occupiedCount})
           </button>
           <button
             type="button"
             onClick={function () { setActiveFilter('maintenance'); }}
             className={getFilterBtnClass('maintenance')}
           >
-            <span className="dot-slate"></span>
-            <span>Deactivated ({maintenanceCount})</span>
+            Deactivated ({maintenanceCount})
           </button>
         </div>
 
-        {/* Right: Quick Search & Refresh */}
-        <div className="telemetry-actions-row">
-          <div className="telemetry-search-wrap">
-            <Search size={14} className="telemetry-search-icon" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={function (e) { setSearchQuery(e.target.value); }}
-              placeholder="Search Box # or Order..."
-              className="telemetry-search-input"
-            />
-          </div>
-
-          <button
-            type="button"
-            onClick={handleRefreshClick}
-            className="refresh-telemetry-btn"
-            title="Refresh locker status"
-          >
-            <RefreshCw size={14} />
-            <span>Refresh</span>
-          </button>
-        </div>
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={function (e) { setSearchQuery(e.target.value); }}
+          placeholder="Search Box #, Order #, or Customer..."
+          className="lm-search-input"
+        />
       </div>
 
-      {/* Loading & Error States */}
-      {isLoading && (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '3rem', gap: '0.75rem', color: '#64748b' }}>
-          <Loader2 size={20} className="relay-spinner" />
-          <span style={{ fontSize: '0.875rem', fontWeight: 600 }}>Syncing hardware telemetry from {stationId}...</span>
-        </div>
-      )}
-
       {errorMsg && (
-        <div style={{ padding: '0.75rem 1rem', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '0', color: '#dc2626', fontSize: '0.8125rem', marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <AlertCircle size={15} />
-          <span>{errorMsg}</span>
+        <div className="lm-error-banner">
+          {errorMsg}
         </div>
       )}
 
-      {/* --------------------------------------------------------------- */}
-      {/* 3. REDESIGNED COMPARTMENTS GRID (Live Hardware Cards)          */}
-      {/* --------------------------------------------------------------- */}
+      {isLoading && (
+        <div className="lm-state-box">
+          <p className="lm-state-title">Syncing hardware telemetry...</p>
+          <p className="lm-state-sub">Loading compartments for {stationId}.</p>
+        </div>
+      )}
+
+      {/* 4. COMPARTMENTS GRID */}
       {!isLoading && (
-        <div className="lockers-hardware-grid">
+        <div className="lm-grid">
           {filteredLockers.map(function (box) {
             const isActuating = actuatingBox === box.boxNumber;
             const isToggling = togglingBox === box.boxNumber;
@@ -496,98 +429,67 @@ export function LockerMonitoringTab({ stationId = '', totalDoors, hasBoundStatio
             const isMaintenance = box.status === 'maintenance';
 
             return (
-              <div 
-                key={box.boxNumber} 
+              <div
+                key={box.boxNumber}
                 className={getCardClass(box)}
                 onClick={function () { handleSelectLocker(box); }}
               >
-                
-                {/* Card Header: Box Number, Size Tag & Door State */}
-                <div className="box-card-topbar">
-                  <div className="box-id-group">
-                    <span className="box-badge-pill">#{box.boxNumber}</span>
-                    <span className={getSizeBadgeClass(box.size)}>{box.size}</span>
+                {/* Header */}
+                <div className="lm-card-head">
+                  <div className="lm-card-ids">
+                    <span className="lm-box-num">#{box.boxNumber}</span>
+                    <span className="lm-size-tag">{box.size}</span>
                   </div>
 
-                  {/* Minimalist Door Status Indicator */}
-                  <div className="box-door-indicator">
-                    {box.doorClosed && (
-                      <span className="door-chip chip-closed" title="Door closed and secured">
-                        <Lock size={10} />
-                        <span>Closed</span>
-                      </span>
-                    )}
-                    {!box.doorClosed && (
-                      <span className="door-chip chip-open" title="Door is open">
-                        <Unlock size={10} />
-                        <span>Open</span>
-                      </span>
-                    )}
-                  </div>
+                  {box.doorClosed && (
+                    <span className="lm-door-tag tag-closed">CLOSED</span>
+                  )}
+                  {!box.doorClosed && (
+                    <span className="lm-door-tag tag-open">OPEN</span>
+                  )}
                 </div>
 
-                {/* Card Body: Dynamic Status Presentation */}
-                <div className="box-card-content">
-                  
-                  {/* AVAILABLE STATUS */}
+                {/* Body */}
+                <div className="lm-card-body">
                   {isAvailable && (
-                    <div className="avail-info-wrap">
-                      <div className="avail-status-line">
-                        <span className="avail-green-dot"></span>
-                        <span className="avail-heading">Ready for Drop-off</span>
-                      </div>
-                      <span className="avail-sub-label">Clean & Ready</span>
+                    <div className="lm-avail-block">
+                      <span className="lm-status-title is-green">Ready for Drop-off</span>
+                      <span className="lm-status-sub">Clean and available</span>
                     </div>
                   )}
 
-                  {/* OCCUPIED STATUS */}
                   {isOccupied && (
-                    <div className="occupied-info-wrap">
-                      <div className="occupied-order-row">
-                        <span className="occupied-order-id">{box.orderId || 'Active Bag'}</span>
+                    <div className="lm-occ-block">
+                      <div className="lm-occ-top">
+                        <span className="lm-order-id">{box.orderId || 'Active Bag'}</span>
                         {box.droppedTime && (
-                          <span className="occupied-time-tag">
-                            <Clock size={10} />
-                            <span>{box.droppedTime}</span>
-                          </span>
+                          <span className="lm-dropped-time">{box.droppedTime}</span>
                         )}
                       </div>
                       {box.customerName && (
-                        <div className="occupied-customer-row">
-                          <User size={12} className="cust-icon" />
-                          <span className="cust-name">{box.customerName}</span>
-                        </div>
+                        <span className="lm-cust-name">{box.customerName}</span>
                       )}
-                      <div className="occupied-service-line">
-                        {box.serviceType || 'Laundry Order'}
-                      </div>
+                      <span className="lm-service-name">{box.serviceType || 'Laundry Order'}</span>
                     </div>
                   )}
 
-                  {/* MAINTENANCE / DEACTIVATED STATUS */}
                   {isMaintenance && (
-                    <div className="maint-info-wrap">
-                      <div className="maint-status-line">
-                        <span className="maint-slate-dot"></span>
-                        <span className="maint-heading">Deactivated</span>
-                      </div>
-                      <span className="maint-sub-label">Maintenance • Excluded from allocation</span>
+                    <div className="lm-avail-block">
+                      <span className="lm-status-title is-slate">Deactivated</span>
+                      <span className="lm-status-sub">Maintenance • Excluded from allocation</span>
                     </div>
                   )}
-
                 </div>
 
-                {/* Card Footer: Subtle Compact Action */}
-                <div className="box-card-footer">
+                {/* Footer Actions */}
+                <div className="lm-card-footer">
                   {box.doorClosed && (
                     <button
                       type="button"
                       onClick={function (e) { handleRemoteUnlock(e, box.boxNumber); }}
                       disabled={isActuating || isToggling}
-                      className="btn-door-action btn-open"
-                      title="Click to open locker door"
+                      className="lm-card-btn"
                     >
-                      <Unlock size={12} />
                       {isActuating && <span>Opening...</span>}
                       {!isActuating && <span>Open Door</span>}
                     </button>
@@ -598,11 +500,9 @@ export function LockerMonitoringTab({ stationId = '', totalDoors, hasBoundStatio
                       type="button"
                       onClick={function (e) { handleRelock(e, box.boxNumber); }}
                       disabled={isToggling}
-                      className="btn-door-action btn-lock"
-                      title="Click to lock locker door"
+                      className="lm-card-btn is-dark"
                     >
-                      <Lock size={12} />
-                      <span>Lock Door</span>
+                      Lock Door
                     </button>
                   )}
 
@@ -611,10 +511,8 @@ export function LockerMonitoringTab({ stationId = '', totalDoors, hasBoundStatio
                       type="button"
                       onClick={function (e) { handleToggleCompartmentActive(e, box); }}
                       disabled={isToggling}
-                      className="btn-door-action btn-deactivate"
-                      title="Deactivate door for maintenance"
+                      className="lm-card-btn is-orange-outline"
                     >
-                      <Wrench size={12} />
                       {isToggling && <span>Updating...</span>}
                       {!isToggling && <span>Deactivate</span>}
                     </button>
@@ -625,155 +523,114 @@ export function LockerMonitoringTab({ stationId = '', totalDoors, hasBoundStatio
                       type="button"
                       onClick={function (e) { handleToggleCompartmentActive(e, box); }}
                       disabled={isToggling}
-                      className="btn-door-action btn-activate"
-                      title="Reactivate door for customer drop-off"
+                      className="lm-card-btn is-green-solid"
                     >
-                      <Power size={12} />
                       {isToggling && <span>Updating...</span>}
                       {!isToggling && <span>Activate</span>}
                     </button>
                   )}
                 </div>
-
               </div>
             );
           })}
         </div>
       )}
 
-      {/* --------------------------------------------------------------- */}
-      {/* 4. INTERACTIVE LOCKER INSPECTION DRAWER (When locker is clicked) */}
-      {/* --------------------------------------------------------------- */}
+      {/* 5. COMPARTMENT INSPECTOR MODAL */}
       {selectedBox && (
-        <div className="locker-inspector-overlay" onClick={function () { setSelectedBox(null); }}>
-          <div className="locker-inspector-card" onClick={function (e) { e.stopPropagation(); }}>
-            
-            <div className="inspector-header">
-              <div className="inspector-title-group">
-                <h4 className="inspector-title">Locker #{selectedBox.boxNumber} Details</h4>
-                <span className={getSizeBadgeClass(selectedBox.size)}>
-                  {selectedBox.size} Compartment
-                </span>
+        <div className="lm-modal-overlay" onClick={function () { setSelectedBox(null); }}>
+          <div className="lm-modal-card" onClick={function (e) { e.stopPropagation(); }}>
+            <div className="lm-modal-head">
+              <div className="lm-modal-title-group">
+                <h4 className="lm-modal-title">Locker #{selectedBox.boxNumber} Details</h4>
+                <span className="lm-size-tag">{selectedBox.size} Compartment</span>
               </div>
-              <button 
-                type="button" 
+              <button
+                type="button"
                 onClick={function () { setSelectedBox(null); }}
-                className="inspector-close-btn"
+                className="lm-modal-close"
               >
-                <X size={16} />
+                Close
               </button>
             </div>
 
-            <div className="inspector-body">
-              
-              {/* Telemetry Row */}
-              <div className="inspector-row-grid">
-                <div className="inspector-col">
-                  <span className="col-label">DOOR SENSOR</span>
-                  <span className="col-value">
-                    {selectedBox.doorClosed && (
-                      <span className="text-red font-bold">Closed & Latched</span>
-                    )}
-                    {!selectedBox.doorClosed && (
-                      <span className="text-green font-bold">Open</span>
-                    )}
+            <div className="lm-modal-body">
+              <div className="lm-modal-grid">
+                <div className="lm-modal-cell">
+                  <span className="lm-kpi-label">DOOR SENSOR</span>
+                  <span className="lm-modal-val">
+                    {selectedBox.doorClosed && 'Closed & Latched'}
+                    {!selectedBox.doorClosed && 'Open'}
                   </span>
                 </div>
-
-                <div className="inspector-col">
-                  <span className="col-label">COMPARTMENT STATUS</span>
-                  <span className="col-value">
-                    {selectedBox.status === 'available' && (
-                      <span className="text-green font-bold">Ready for Drop-off</span>
-                    )}
-                    {selectedBox.status === 'occupied' && (
-                      <span className="text-amber font-bold">Occupied</span>
-                    )}
-                    {selectedBox.status === 'maintenance' && (
-                      <span className="text-slate font-bold">Deactivated (Maintenance)</span>
-                    )}
+                <div className="lm-modal-cell">
+                  <span className="lm-kpi-label">STATUS</span>
+                  <span className="lm-modal-val">
+                    {selectedBox.status === 'available' && 'Ready for Drop-off'}
+                    {selectedBox.status === 'occupied' && 'Occupied'}
+                    {selectedBox.status === 'maintenance' && 'Deactivated'}
                   </span>
                 </div>
-
-                <div className="inspector-col">
-                  <span className="col-label">LOCATION HUB</span>
-                  <span className="col-value">{stationId || 'Smart Locker Terminal'}</span>
+                <div className="lm-modal-cell">
+                  <span className="lm-kpi-label">STATION</span>
+                  <span className="lm-modal-val">{stationId}</span>
                 </div>
               </div>
 
-              {/* Occupant Info if Occupied */}
               {selectedBox.status === 'occupied' && (
-                <div className="inspector-occupied-details">
-                  <div className="details-heading">Active Occupant</div>
-                  <div className="details-list">
-                    <div className="detail-item">
-                      <span className="item-label">Order Number:</span>
-                      <span className="item-value monospace font-bold text-sky">{selectedBox.orderId || 'In Progress'}</span>
-                    </div>
-                    {selectedBox.customerName && (
-                      <div className="detail-item">
-                        <span className="item-label">Customer Name:</span>
-                        <span className="item-value">{selectedBox.customerName}</span>
-                      </div>
-                    )}
-                    {selectedBox.customerPhone && (
-                      <div className="detail-item">
-                        <span className="item-label">Contact:</span>
-                        <span className="item-value">{selectedBox.customerPhone}</span>
-                      </div>
-                    )}
-                    <div className="detail-item">
-                      <span className="item-label">Service Package:</span>
-                      <span className="item-value">{selectedBox.serviceType || 'Standard Wash'}</span>
-                    </div>
-                    {selectedBox.droppedTime && (
-                      <div className="detail-item">
-                        <span className="item-label">Drop-off Time:</span>
-                        <span className="item-value">{selectedBox.droppedTime}</span>
-                      </div>
-                    )}
+                <div className="lm-modal-detail-box">
+                  <div className="lm-detail-head">ACTIVE OCCUPANT</div>
+                  <div className="lm-detail-row">
+                    <span>Order Number</span>
+                    <strong className="lm-mono">{selectedBox.orderId || 'In Progress'}</strong>
                   </div>
+                  {selectedBox.customerName && (
+                    <div className="lm-detail-row">
+                      <span>Customer Name</span>
+                      <strong>{selectedBox.customerName}</strong>
+                    </div>
+                  )}
+                  {selectedBox.customerPhone && (
+                    <div className="lm-detail-row">
+                      <span>Contact</span>
+                      <strong>{selectedBox.customerPhone}</strong>
+                    </div>
+                  )}
+                  <div className="lm-detail-row">
+                    <span>Service</span>
+                    <strong>{selectedBox.serviceType || 'Standard Wash'}</strong>
+                  </div>
+                  {selectedBox.droppedTime && (
+                    <div className="lm-detail-row">
+                      <span>Drop-off Time</span>
+                      <strong>{selectedBox.droppedTime}</strong>
+                    </div>
+                  )}
                 </div>
               )}
 
-              {/* Available Info if Available */}
               {selectedBox.status === 'available' && (
-                <div className="inspector-avail-details">
-                  <CheckCircle2 size={24} color="#059669" />
-                  <div>
-                    <h5 className="avail-detail-title">Locker Ready For Customers</h5>
-                    <p className="avail-detail-desc">
-                      Compartment has been UV-C sanitized and is ready to accept bags from nearby customers.
-                    </p>
-                  </div>
+                <div className="lm-modal-note is-green">
+                  Compartment is clean and ready to accept drop-offs.
                 </div>
               )}
 
-              {/* Maintenance Info if Deactivated */}
               {selectedBox.status === 'maintenance' && (
-                <div className="inspector-maint-details">
-                  <Wrench size={22} color="#475569" />
-                  <div>
-                    <h5 className="maint-detail-title">Locker Deactivated (Maintenance)</h5>
-                    <p className="maint-detail-desc">
-                      This compartment is currently out of service and excluded from automatic customer drop-off and rider delivery allocation.
-                    </p>
-                  </div>
+                <div className="lm-modal-note">
+                  Compartment is deactivated and excluded from automatic allocation.
                 </div>
               )}
-
             </div>
 
-            <div className="inspector-footer">
+            <div className="lm-modal-foot">
               {selectedBox.status === 'available' && (
                 <button
                   type="button"
                   onClick={function (e) { handleToggleCompartmentActive(e, selectedBox); }}
                   disabled={togglingBox === selectedBox.boxNumber}
-                  className="inspector-action-btn btn-deactivate"
+                  className="lm-card-btn is-orange-outline"
                 >
-                  <Wrench size={14} />
-                  <span>Deactivate Door</span>
+                  Deactivate Door
                 </button>
               )}
               {selectedBox.status === 'maintenance' && (
@@ -781,38 +638,33 @@ export function LockerMonitoringTab({ stationId = '', totalDoors, hasBoundStatio
                   type="button"
                   onClick={function (e) { handleToggleCompartmentActive(e, selectedBox); }}
                   disabled={togglingBox === selectedBox.boxNumber}
-                  className="inspector-action-btn btn-activate"
+                  className="lm-card-btn is-green-solid"
                 >
-                  <Power size={14} />
-                  <span>Activate Door</span>
+                  Activate Door
                 </button>
               )}
               {selectedBox.doorClosed && (
                 <button
                   type="button"
                   onClick={function (e) { handleRemoteUnlock(e, selectedBox.boxNumber); }}
-                  className="inspector-action-btn btn-open"
+                  className="lm-btn-primary"
                 >
-                  <Unlock size={14} />
-                  <span>Remote Open Locker #{selectedBox.boxNumber}</span>
+                  Remote Open #{selectedBox.boxNumber}
                 </button>
               )}
               {!selectedBox.doorClosed && (
                 <button
                   type="button"
                   onClick={function (e) { handleRelock(e, selectedBox.boxNumber); }}
-                  className="inspector-action-btn btn-lock"
+                  className="lm-card-btn is-dark"
                 >
-                  <Lock size={14} />
-                  <span>Lock Locker #{selectedBox.boxNumber}</span>
+                  Lock #{selectedBox.boxNumber}
                 </button>
               )}
             </div>
-
           </div>
         </div>
       )}
-
     </div>
   );
 }
