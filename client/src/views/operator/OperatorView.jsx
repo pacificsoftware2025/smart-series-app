@@ -724,61 +724,48 @@ export function OperatorView() {
               </div>
             </div>
 
-            {/* 3 Department Cards: LOCKER STATUS | ACTIVE CYCLE | DELIVERIES */}
+            {/* 3 Department Cards (No decorative symbols/arrows) */}
             <div className="metrics-triad-grid">
-              
-              {/* Card 1: Smart Locker Fleet */}
-              <div 
-                className="triad-card"
+              <div
+                className="triad-card is-accent-green"
                 onClick={handleLockerCardClick}
-                title="Open Locker Status or Binding"
               >
                 <div className="triad-card-top">
-                  <div className={getLockerBadgeClass()}>
-                    <span className={getLockerDotClass()}></span>
-                    <span>{activeStationLabel}</span>
-                  </div>
-                  <ArrowUpRight size={15} className="triad-arrow" />
+                  <span className="triad-metric-label">LOCKER STATUS</span>
+                  <span className="triad-station-tag">{activeStationLabel}</span>
                 </div>
-                <span className="triad-metric-label">LOCKER STATUS</span>
                 {hasBoundStation && (
                   <div className="triad-main-number">{occupiedLockers} Occupied</div>
                 )}
                 {!hasBoundStation && (
                   <div className="triad-unbound-number">Locker Binding Required</div>
                 )}
+                <span className="triad-action-hint">Open Locker Monitoring</span>
               </div>
 
-              {/* Card 2: Washing Lines */}
-              <div 
-                className="triad-card"
+              <div
+                className="triad-card is-accent-orange"
                 onClick={function () { setActiveNav('washing'); }}
-                title="Click to open Washing & Billing Workbench"
               >
                 <div className="triad-card-top">
-                  <div className="triad-badge badge-orange">
-                    <span className="triad-dot dot-orange"></span>
-                    <span>Washing & Drying</span>
-                  </div>
-                  <ArrowUpRight size={15} className="triad-arrow" />
+                  <span className="triad-metric-label">WASHING &amp; DRYING</span>
+                  <span className="triad-station-tag">Facility</span>
                 </div>
-                <span className="triad-metric-label">ACTIVE CYCLE</span>
                 <div className="triad-main-number">{inWashCount} Bags</div>
+                <span className="triad-action-hint">Open Washing &amp; Billing</span>
               </div>
 
-              {/* Card 3: Route Transit */}
-              <div className="triad-card">
+              <div
+                className="triad-card is-accent-slate"
+                onClick={function () { setActiveNav('in_wash'); }}
+              >
                 <div className="triad-card-top">
-                  <div className="triad-badge badge-blue">
-                    <span className="triad-dot dot-blue"></span>
-                    <span>Van Deliveries</span>
-                  </div>
-                  <ArrowUpRight size={15} className="triad-arrow" />
+                  <span className="triad-metric-label">VAN DELIVERIES</span>
+                  <span className="triad-station-tag">Route</span>
                 </div>
-                <span className="triad-metric-label">DELIVERIES</span>
                 <div className="triad-main-number">{inTransitCount} In Transit</div>
+                <span className="triad-action-hint">View In Wash &amp; Dispatch</span>
               </div>
-
             </div>
 
             {/* Bottom Data Table Section */}
@@ -816,21 +803,27 @@ export function OperatorView() {
                     <span>Completed ({completedCount})</span>
                   </button>
                 </div>
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={function (e) { setSearchQuery(e.target.value); }}
+                  placeholder="Search Order #, Customer, or Box..."
+                  className="table-inline-search"
+                />
               </div>
 
               {/* Data Table */}
               <div className="table-responsive-wrapper">
                 {isLoading && (
-                  <div style={{ padding: '2rem', textAlign: 'center', color: '#64748b', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem' }}>
-                    <Loader2 size={16} className="relay-spinner" />
-                    <span>Loading live orders from database...</span>
+                  <div className="table-state-msg">
+                    Loading live orders...
                   </div>
                 )}
 
                 {!isLoading && filteredOrders.length === 0 && (
-                  <div style={{ padding: '2.5rem', textAlign: 'center', color: '#64748b' }}>
-                    <p style={{ fontWeight: 600, color: '#0f172a' }}>No orders found</p>
-                    <p style={{ fontSize: '0.8125rem' }}>No orders currently match the selected view.</p>
+                  <div className="table-state-msg">
+                    <p className="table-empty-title">No orders found</p>
+                    <p className="table-empty-sub">No orders currently match the selected filter.</p>
                   </div>
                 )}
 
@@ -851,8 +844,14 @@ export function OperatorView() {
                     <tbody>
                       {filteredOrders.map(function (order) {
                         const boxNum = order.dropoff_box_number || order.compartment_number || '—';
-                        const weightDisplay = order.weight_kg ? `${order.weight_kg} kg` : 'Pending';
-                        const amountDisplay = order.amount ? `₱${parseFloat(order.amount).toFixed(2)}` : 'Pending';
+                        let weightDisplay = 'Pending';
+                        if (order.weight_kg) {
+                          weightDisplay = order.weight_kg + ' kg';
+                        }
+                        let amountDisplay = 'Pending';
+                        if (order.amount) {
+                          amountDisplay = '₱' + parseFloat(order.amount).toFixed(2);
+                        }
 
                         return (
                           <tr key={order.id}>

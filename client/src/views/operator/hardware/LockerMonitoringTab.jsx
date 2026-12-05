@@ -326,9 +326,11 @@ export function LockerMonitoringTab({ stationId = '', totalDoors, hasBoundStatio
         <button
           type="button"
           onClick={handleRefreshClick}
+          disabled={isLoading}
           className="lm-btn-secondary"
         >
-          Refresh Telemetry
+          {isLoading && <span>Refreshing...</span>}
+          {!isLoading && <span>Refresh Telemetry</span>}
         </button>
       </div>
 
@@ -647,9 +649,11 @@ export function LockerMonitoringTab({ stationId = '', totalDoors, hasBoundStatio
                 <button
                   type="button"
                   onClick={function (e) { handleRemoteUnlock(e, selectedBox.boxNumber); }}
+                  disabled={actuatingBox === selectedBox.boxNumber || togglingBox !== null}
                   className="lm-btn-primary"
                 >
-                  Remote Open #{selectedBox.boxNumber}
+                  {actuatingBox === selectedBox.boxNumber && <span>Opening...</span>}
+                  {actuatingBox !== selectedBox.boxNumber && <span>Remote Open #{selectedBox.boxNumber}</span>}
                 </button>
               )}
               {!selectedBox.doorClosed && (

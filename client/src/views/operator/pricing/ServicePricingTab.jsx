@@ -1,16 +1,4 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import {
-  Tag,
-  Scale,
-  Droplets,
-  Save,
-  RotateCcw,
-  Plus,
-  Trash2,
-  CheckCircle2,
-  AlertTriangle,
-  Loader2
-} from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import {
   fetchOperatorPricing,
@@ -21,16 +9,11 @@ import './ServicePricingTab.css';
 
 // ==============================================================================
 // REACT COMPONENT: ServicePricingTab
-// Allows the Operator to configure and persist:
-//   1. Laundry Service Tiers & Rates per kg (e.g. Wash Only, Wash & Dry, Fold)
-//   2. Weight Rules & Compartment Load Capacities (Min kg, Small/Medium/Large max kg)
-//   3. Soap, Detergent, Fabric Softener, Bleach & Additional Surcharges
-//
-// In Vanilla JS:
-//   fetch('/api/pricing?operatorId=1').then(renderPricingInputs);
-//   saveBtn.addEventListener('click', () => fetch('/api/pricing', { method: 'PUT', ... }));
-//
-// Strictly zero emojis and readable if/else helper blocks (no ternary operators).
+// Clean, symbol-free Service & Pricing configuration for Operators:
+//   1. Services (flat laundry service prices)
+//   2. Weight Rules (minimum billable & compartment max kg)
+//   3. Add-ons (detergents, softeners, surcharges with custom categories)
+// Strictly zero emojis, zero decorative symbols, and zero ternary operators.
 // ==============================================================================
 export function ServicePricingTab(props) {
   const onPricingSaved = props.onPricingSaved;
@@ -50,25 +33,20 @@ export function ServicePricingTab(props) {
 
   const initialDefaults = getDefaultOperatorPricing();
 
-  // Core state arrays & objects
   const [services, setServices] = useState(initialDefaults.services);
   const [weightRules, setWeightRules] = useState(initialDefaults.weightRules);
   const [addons, setAddons] = useState(initialDefaults.addons);
-
-  // Active sub-tab: 'services' | 'weights' | 'addons'
-  // In Vanilla JS: let activePricingTab = 'services';
   const [activePricingTab, setActivePricingTab] = useState('services');
 
-  // Loading & Save feedback state
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
-  const [statusType, setStatusType] = useState('success'); // 'success' | 'error'
+  const [statusType, setStatusType] = useState('success');
 
-  // Inline "Add Custom Service" form state
+  // Add Service form state
   const [newServiceName, setNewServiceName] = useState('');
   const [newServiceDesc, setNewServiceDesc] = useState('');
-  const [newServiceRate, setNewServiceRate] = useState('0');
+  const [newServicePrice, setNewServicePrice] = useState('');
 
   function readSavedAddonCategories(storageKey) {
     try {
@@ -85,8 +63,6 @@ export function ServicePricingTab(props) {
     return [];
   }
 
-  // Inline "Add Soap / Surcharge" form state
-  // (Like reading saved dropdown options from localStorage in Vanilla JS)
   const categoryStorageKey = 'sll_operator_addon_categories_' + (operatorId || 'default');
   const [addonCategories, setAddonCategories] = useState(function () {
     return readSavedAddonCategories(categoryStorageKey);
@@ -103,7 +79,6 @@ export function ServicePricingTab(props) {
   const [newCategoryInput, setNewCategoryInput] = useState('');
   const [newAddonPrice, setNewAddonPrice] = useState('0');
 
-  // Load saved pricing for this operator on mount
   const loadPricing = useCallback(async function () {
     setIsLoading(true);
     try {
@@ -147,171 +122,150 @@ export function ServicePricingTab(props) {
         }
       }
     } catch (err) {
-      console.warn('[ServicePricingTab] Error loading pricing:', err);
+      console.warn('[ServicePricingTab] Load error:', err);
     } finally {
       setIsLoading(false);
     }
-  }, [operatorId]);
+  }, [operatorId, categoryStorageKey]);
 
   useEffect(function () {
     loadPricing();
   }, [loadPricing]);
 
-  // ---------------------------------------------------------------------------
-  // 1. SERVICE TIER HANDLERS (Rate per kg, Label, Active toggle, Custom add)
-  // ---------------------------------------------------------------------------
-  function handleServiceFieldChange(serviceId, fieldName, value) {
-    const updated = services.map(function (svc) {
-      if (svc.id !== serviceId) {
-        return svc;
-      }
-      const copy = { ...svc };
-      if (fieldName === 'price' || fieldName === 'ratePerKg') {
-        const parsed = parseFloat(value);
-        let nextPrice = 0;
-        if (!isNaN(parsed) && parsed >= 0) {
-          nextPrice = parsed;
+  // Services handlers
+  function handleServiceFieldChange(id, field, value) {
+    setServices(function (prev) {
+      return prev.map(function (item) {
+        if (item.id === id) {
+          const updated = Object.assign({}, item);
+          if (field === 'price') {
+            let num = parseFloat(value);
+            if (isNaN(num) || num < 0) {
+              num = 0;
+            }
+            updated.price = num;
+          } else {
+            updated[field] = value;
+          }
+          return updated;
         }
-        copy.price = nextPrice;
-        copy.ratePerKg = nextPrice;
-      } else {
-        copy[fieldName] = value;
-      }
-      return copy;
+        return item;
+      });
     });
-    setServices(updated);
-    setStatusMessage('');
   }
 
-  function handleToggleServiceActive(serviceId) {
-    const activeCount = services.filter(function (s) {
-      return s.active;
-    }).length;
-
-    const target = services.find(function (s) {
-      return s.id === serviceId;
+  function handleToggleServiceActive(id) {
+    setServices(function (prev) {
+      return prev.map(function (item) {
+        if (item.id === id) {
+          return Object.assign({}, item, { active: !item.active });
+        }
+        return item;
+      });
     });
-
-    if (target && target.active && activeCount <= 1) {
-      setStatusType('error');
-      setStatusMessage('At least one laundry service tier must remain active.');
-      return;
-    }
-
-    const updated = services.map(function (svc) {
-      if (svc.id === serviceId) {
-        return { ...svc, active: !svc.active };
-      }
-      return svc;
-    });
-    setServices(updated);
-    setStatusMessage('');
   }
 
-  function handleAddCustomService() {
+  function handleRemoveService(id) {
+    setServices(function (prev) {
+      return prev.filter(function (item) {
+        return item.id !== id;
+      });
+    });
+  }
+
+  function handleAddService() {
     if (!newServiceName.trim()) {
       setStatusType('error');
-      setStatusMessage('Please enter a service name before adding.');
+      setStatusMessage('Please enter a service name.');
       return;
     }
 
-    let rateNum = parseFloat(newServiceRate);
-    if (isNaN(rateNum) || rateNum < 0) {
-      rateNum = 0;
+    let parsedPrice = parseFloat(newServicePrice);
+    if (isNaN(parsedPrice) || parsedPrice < 0) {
+      parsedPrice = 0;
     }
 
-    let descText = newServiceDesc.trim();
-    if (!descText) {
-      descText = 'Custom operator laundry service';
-    }
-
-    const customItem = {
+    const newItem = {
       id: 'custom_svc_' + Date.now(),
       label: newServiceName.trim(),
-      description: descText,
-      price: rateNum,
-      ratePerKg: rateNum,
+      description: newServiceDesc.trim() || 'Laundry service',
+      price: parsedPrice,
       active: true,
       isCustom: true,
     };
 
-    setServices(services.concat([customItem]));
+    setServices(services.concat([newItem]));
     setNewServiceName('');
     setNewServiceDesc('');
-    setNewServiceRate('0');
+    setNewServicePrice('');
     setStatusMessage('');
   }
 
-  function handleDeleteCustomService(serviceId) {
-    const remaining = services.filter(function (s) {
-      return s.id !== serviceId;
-    });
-    setServices(remaining);
-    setStatusMessage('');
-  }
-
-  // ---------------------------------------------------------------------------
-  // 2. WEIGHT & CAPACITY HANDLERS
-  // ---------------------------------------------------------------------------
-  function handleWeightRuleChange(fieldName, rawValue) {
-    let parsed = parseFloat(rawValue);
-    if (isNaN(parsed) || parsed < 0) {
-      parsed = 0;
+  // Weight rules handlers
+  function handleWeightRuleChange(field, value) {
+    let num = parseFloat(value);
+    if (isNaN(num) || num < 0) {
+      num = 0;
     }
-    const nextRules = { ...weightRules };
-    nextRules[fieldName] = parsed;
-    setWeightRules(nextRules);
-    setStatusMessage('');
+    setWeightRules(function (prev) {
+      const updated = Object.assign({}, prev);
+      updated[field] = num;
+      return updated;
+    });
   }
 
-  // ---------------------------------------------------------------------------
-  // 3. SOAP, DETERGENT & SURCHARGE HANDLERS
-  // ---------------------------------------------------------------------------
-  function handleAddonFieldChange(addonId, fieldName, value) {
-    const updated = addons.map(function (item) {
-      if (item.id !== addonId) {
-        return item;
-      }
-      const copy = { ...item };
-      if (fieldName === 'price') {
-        const parsed = parseFloat(value);
-        if (isNaN(parsed) || parsed < 0) {
-          copy.price = 0;
-        } else {
-          copy.price = parsed;
+  // Add-ons handlers
+  function handleAddonFieldChange(id, field, value) {
+    setAddons(function (prev) {
+      return prev.map(function (item) {
+        if (item.id === id) {
+          const updated = Object.assign({}, item);
+          if (field === 'price') {
+            let num = parseFloat(value);
+            if (isNaN(num) || num < 0) {
+              num = 0;
+            }
+            updated.price = num;
+          } else {
+            updated[field] = value;
+          }
+          return updated;
         }
-      } else {
-        copy[fieldName] = value;
-      }
-      return copy;
+        return item;
+      });
     });
-    setAddons(updated);
-    setStatusMessage('');
   }
 
-  function handleToggleAddonActive(addonId) {
-    const updated = addons.map(function (item) {
-      if (item.id === addonId) {
-        return { ...item, active: !item.active };
-      }
-      return item;
+  function handleToggleAddonActive(id) {
+    setAddons(function (prev) {
+      return prev.map(function (item) {
+        if (item.id === id) {
+          return Object.assign({}, item, { active: !item.active });
+        }
+        return item;
+      });
     });
-    setAddons(updated);
-    setStatusMessage('');
   }
 
-  function handleToggleAddonAutoApply(addonId) {
-    const updated = addons.map(function (item) {
-      if (item.id === addonId) {
-        return { ...item, autoApply: !item.autoApply };
-      }
-      return item;
+  function handleToggleAddonAutoApply(id) {
+    setAddons(function (prev) {
+      return prev.map(function (item) {
+        if (item.id === id) {
+          return Object.assign({}, item, { autoApply: !item.autoApply });
+        }
+        return item;
+      });
     });
-    setAddons(updated);
-    setStatusMessage('');
   }
 
-  // Add a custom category to the dropdown (most recent first) and persist it
+  function handleRemoveAddon(id) {
+    setAddons(function (prev) {
+      return prev.filter(function (item) {
+        return item.id !== id;
+      });
+    });
+  }
+
   function handleSaveNewCategory() {
     const trimmed = newCategoryInput.trim().slice(0, 30);
     if (!trimmed) {
@@ -349,7 +303,7 @@ export function ServicePricingTab(props) {
   function handleAddCustomAddon() {
     if (!newAddonName.trim()) {
       setStatusType('error');
-      setStatusMessage('Please enter an add-on item name before adding.');
+      setStatusMessage('Please enter an add-on name.');
       return;
     }
 
@@ -382,22 +336,11 @@ export function ServicePricingTab(props) {
     setStatusMessage('');
   }
 
-  function handleDeleteCustomAddon(addonId) {
-    const remaining = addons.filter(function (a) {
-      return a.id !== addonId;
-    });
-    setAddons(remaining);
-    setStatusMessage('');
-  }
-
-  // ---------------------------------------------------------------------------
-  // 4. SAVE OR RESET ALL PRICING SETTINGS
-  // ---------------------------------------------------------------------------
-  async function handleSaveAllPricing() {
+  // Save & Reset handlers
+  async function handleSaveChanges() {
     if (isSaving) {
       return;
     }
-
     setIsSaving(true);
     setStatusMessage('');
 
@@ -411,63 +354,63 @@ export function ServicePricingTab(props) {
       const result = await saveOperatorPricing(operatorId, payload);
       setStatusType('success');
       if (result && result.savedOffline) {
-        setStatusMessage('Service & Pricing changes saved locally. Push backend updates to sync with PostgreSQL.');
+        setStatusMessage('Service & Pricing settings saved locally.');
       } else {
-        setStatusMessage('Service & Pricing settings saved to PostgreSQL. Washing & Billing and Kiosk rates updated.');
+        setStatusMessage('Service & Pricing settings saved.');
       }
       if (onPricingSaved) {
         onPricingSaved(payload);
       }
     } catch (err) {
       setStatusType('error');
-      if (err && err.message) {
-        setStatusMessage(err.message);
-      } else {
-        setStatusMessage('Failed to save pricing settings.');
-      }
+      setStatusMessage(err.message || 'Failed to save settings.');
     } finally {
       setIsSaving(false);
     }
   }
 
   function handleResetDefaults() {
-    const freshDefaults = getDefaultOperatorPricing();
-    setServices(freshDefaults.services);
-    setWeightRules(freshDefaults.weightRules);
-    setAddons(freshDefaults.addons);
+    if (isSaving) {
+      return;
+    }
+    const confirmed = window.confirm('Clear all services, weight rules, and add-ons?');
+    if (!confirmed) {
+      return;
+    }
+    const fresh = getDefaultOperatorPricing();
+    setServices(fresh.services);
+    setWeightRules(fresh.weightRules);
+    setAddons(fresh.addons);
     setStatusType('success');
-    setStatusMessage('Default rates restored in editor. Click "Save Pricing Changes" to apply.');
+    setStatusMessage('Settings cleared. Click Save Changes to apply.');
   }
 
-  // ---------------------------------------------------------------------------
-  // HELPER FUNCTIONS FOR CLEAN RENDERING (NO TERNARY OPERATORS)
-  // ---------------------------------------------------------------------------
-  function getRowClass(isActive) {
+  function getStatusToastClass() {
+    if (statusType === 'error') {
+      return 'sp-toast is-error';
+    }
+    return 'sp-toast is-success';
+  }
+
+  function getTabBtnClass(tabKey) {
+    if (activePricingTab === tabKey) {
+      return 'sp-tab-btn is-active';
+    }
+    return 'sp-tab-btn';
+  }
+
+  function getToggleBtnClass(isActive) {
     if (isActive) {
-      return 'pricing-item-row';
+      return 'sp-toggle-btn is-active';
     }
-    return 'pricing-item-row inactive';
+    return 'sp-toggle-btn is-disabled';
   }
 
-  function getToggleClass(isActive) {
-    if (isActive) {
-      return 'pricing-toggle-btn active';
+  function getAutoBtnClass(isAuto) {
+    if (isAuto) {
+      return 'sp-mode-btn is-auto';
     }
-    return 'pricing-toggle-btn';
-  }
-
-  function renderToggleLabel(isActive) {
-    if (isActive) {
-      return 'Active';
-    }
-    return 'Disabled';
-  }
-
-  function getCategoryBadgeClass(cat) {
-    if (cat === 'soap') {
-      return 'pricing-cat-badge pricing-cat-soap';
-    }
-    return 'pricing-cat-badge pricing-cat-surcharge';
+    return 'sp-mode-btn';
   }
 
   function renderCategoryLabel(cat) {
@@ -483,685 +426,503 @@ export function ServicePricingTab(props) {
     return 'General';
   }
 
-  function getAutoModeClass(isAuto) {
-    if (isAuto) {
-      return 'pricing-mode-btn auto';
-    }
-    return 'pricing-mode-btn';
-  }
-
-  function renderAutoModeLabel(isAuto) {
-    if (isAuto) {
-      return 'Auto-Include Every Load';
-    }
-    return 'Optional Add-on';
-  }
-
-  function getToastClass() {
-    if (statusType === 'error') {
-      return 'pricing-toast pricing-toast-error';
-    }
-    return 'pricing-toast pricing-toast-success';
-  }
-
-  function getPricingTabClass(tabKey) {
-    if (activePricingTab === tabKey) {
-      return 'pricing-tab-btn active';
-    }
-    return 'pricing-tab-btn';
-  }
-
-  function getServicePriceValue(svc) {
-    if (svc && svc.price !== undefined) {
-      return svc.price;
-    }
-    if (svc && svc.ratePerKg !== undefined) {
-      return svc.ratePerKg;
-    }
-    return 0;
-  }
-
-  function renderSaveButtonContent() {
-    if (isSaving) {
-      return (
-        <>
-          <Loader2 size={14} className="animate-spin" />
-          <span>Saving Pricing...</span>
-        </>
-      );
-    }
-    return (
-      <>
-        <Save size={14} />
-        <span>Save Pricing Changes</span>
-      </>
-    );
-  }
-
-  // Live Sample Preview Calculation (Sample load using Default Scale Weight + Primary Active Service)
-  let previewService = services[0];
-  for (let i = 0; i < services.length; i++) {
-    if (services[i].active) {
-      previewService = services[i];
-      if (services[i].id === 'wash_dry_fold') {
-        break;
-      }
-    }
-  }
-
-  let sampleWeight = Number(weightRules.defaultScaleKg) || 0;
-  const minKg = Number(weightRules.minBillableKg) || 0;
-  if (sampleWeight < minKg) {
-    sampleWeight = minKg;
-  }
-
-  let previewPrice = 0;
-  let previewServiceName = 'No service configured';
-  if (previewService) {
-    if (previewService.price !== undefined) {
-      previewPrice = Number(previewService.price) || 0;
-    } else {
-      previewPrice = Number(previewService.ratePerKg) || 0;
-    }
-    previewServiceName = previewService.label;
-  }
-
-  let autoSoapTotal = 0;
-  for (let j = 0; j < addons.length; j++) {
-    const ad = addons[j];
-    if (ad.active && ad.autoApply) {
-      autoSoapTotal += Number(ad.price) || 0;
-    }
-  }
-
-  const sampleTotal = (previewPrice + autoSoapTotal).toFixed(2);
-
   let activeServicesCount = 0;
-  for (let k = 0; k < services.length; k++) {
-    if (services[k].active) {
-      activeServicesCount++;
+  for (let i = 0; i < services.length; i += 1) {
+    if (services[i].active) {
+      activeServicesCount += 1;
     }
   }
 
   let activeAddonsCount = 0;
-  for (let m = 0; m < addons.length; m++) {
-    if (addons[m].active) {
-      activeAddonsCount++;
+  for (let j = 0; j < addons.length; j += 1) {
+    if (addons[j].active) {
+      activeAddonsCount += 1;
     }
   }
 
-  if (isLoading) {
-    return (
-      <div className="pricing-card" style={{ alignItems: 'center', justifyContent: 'center', minHeight: 280 }}>
-        <Loader2 size={20} className="animate-spin" color="#ea580c" />
-        <span style={{ fontSize: 13, color: '#64748b', fontWeight: 600 }}>
-          Loading service rates and soap pricing...
-        </span>
-      </div>
-    );
-  }
-
   return (
-    <div className="pricing-container">
-      {/* TOP HEADER */}
-      <div className="pricing-header">
+    <div className="sp-page">
+      {/* 1. HEADER */}
+      <div className="sp-header">
         <div>
-          <h2 className="pricing-header-title">Service & Pricing</h2>
-          <p className="pricing-header-sub">
-            Adjust laundry service prices per kg, minimum weight rules, soap/detergent charges, and extra surcharges.
+          <h2 className="sp-title">Service &amp; Pricing</h2>
+          <p className="sp-subtitle">
+            Set laundry services, weight rules, and add-ons.
           </p>
         </div>
 
-        <div className="pricing-header-actions">
+        <div className="sp-header-actions">
           <button
             type="button"
             onClick={handleResetDefaults}
             disabled={isSaving}
-            className="pricing-btn-secondary"
+            className="sp-btn-secondary"
           >
-            <RotateCcw size={13} />
-            <span>Reset Defaults</span>
+            Reset
           </button>
 
           <button
             type="button"
-            onClick={handleSaveAllPricing}
+            onClick={handleSaveChanges}
             disabled={isSaving}
-            className="pricing-btn-primary"
+            className="sp-btn-primary"
           >
-            {renderSaveButtonContent()}
+            {isSaving && <span>Saving...</span>}
+            {!isSaving && <span>Save Changes</span>}
           </button>
         </div>
       </div>
 
-      {/* SAVE / VALIDATION FEEDBACK BANNER */}
+      {/* 2. FEEDBACK BANNER */}
       {statusMessage !== '' && (
-        <div className={getToastClass()}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            {statusType === 'error' && <AlertTriangle size={15} />}
-            {statusType !== 'error' && <CheckCircle2 size={15} />}
-            <span>{statusMessage}</span>
-          </div>
+        <div className={getStatusToastClass()}>
+          <span>{statusMessage}</span>
+          <button
+            type="button"
+            onClick={function () { setStatusMessage(''); }}
+            className="sp-toast-close"
+          >
+            Dismiss
+          </button>
         </div>
       )}
 
-      {/* LIVE SAMPLE ESTIMATE PREVIEW */}
-      <div className="pricing-preview-bar">
-        <div className="pricing-preview-left">
-          <span className="pricing-preview-tag">Live Billing Formula Preview</span>
-          <span className="pricing-preview-formula">
-            {previewServiceName} (₱{previewPrice.toFixed(2)})
-            {autoSoapTotal > 0 && ' + Auto-Included Soap (₱' + autoSoapTotal.toFixed(2) + ')'}
-          </span>
-        </div>
-
-        <div className="pricing-preview-total-box">
-          <span className="pricing-preview-total-label">Sample Invoice:</span>
-          <span className="pricing-preview-total-val">₱{sampleTotal}</span>
-        </div>
-      </div>
-
-      {/* TAB NAVIGATION: LAUNDRY SERVICES | WEIGHT RULES | SOAP & SURCHARGES */}
-      <div className="pricing-tabs-bar">
+      {/* 3. SUB-TABS */}
+      <div className="sp-tabs">
         <button
           type="button"
           onClick={function () { setActivePricingTab('services'); }}
-          className={getPricingTabClass('services')}
+          className={getTabBtnClass('services')}
         >
-          <Tag size={15} />
-          <span>Laundry Services</span>
-          <span className="pricing-tab-badge">{services.length}</span>
+          Services ({services.length})
         </button>
 
         <button
           type="button"
           onClick={function () { setActivePricingTab('weights'); }}
-          className={getPricingTabClass('weights')}
+          className={getTabBtnClass('weights')}
         >
-          <Scale size={15} />
-          <span>Weight & Load Rules</span>
+          Weight Rules
         </button>
 
         <button
           type="button"
           onClick={function () { setActivePricingTab('addons'); }}
-          className={getPricingTabClass('addons')}
+          className={getTabBtnClass('addons')}
         >
-          <Droplets size={15} />
-          <span>Soap & Surcharges</span>
-          <span className="pricing-tab-badge">{addons.length}</span>
+          Add-ons ({addons.length})
         </button>
       </div>
 
-      {/* ACTIVE TAB CONTENT */}
-      <div className="pricing-tab-panel">
-        {/* =============================================================== */}
-        {/* TAB 1: LAUNDRY SERVICES (₱/KG)                                  */}
-        {/* =============================================================== */}
-        {activePricingTab === 'services' && (
-          <div className="pricing-card">
-            <div className="pricing-card-head">
-              <div className="pricing-card-title-group">
-                <h3 className="pricing-card-title">
-                  <Tag size={16} color="#ea580c" />
-                  <span>Laundry Services</span>
-                </h3>
-                <p className="pricing-card-sub">
-                  Click any name, description, or price to adjust service pricing.
-                </p>
-              </div>
-              <span className="pricing-count-pill">{activeServicesCount} Active</span>
-            </div>
+      {isLoading && (
+        <div className="sp-state-box">
+          Loading pricing settings...
+        </div>
+      )}
 
-            <div className="pricing-items-list">
-              {services.length === 0 && (
-                <div style={{ padding: '1rem', textAlign: 'center', color: '#64748b', fontSize: '0.8125rem', background: '#f8fafc', borderRadius: '0', border: '1px dashed #cbd5e1' }}>
-                  No laundry services configured yet. Add your first service tier below.
-                </div>
-              )}
+      {/* 4. SERVICES TAB */}
+      {!isLoading && activePricingTab === 'services' && (
+        <div className="sp-panel">
+          <div className="sp-panel-head">
+            <div>
+              <h3 className="sp-panel-title">Laundry Services</h3>
+              <p className="sp-panel-sub">Set service names and prices.</p>
+            </div>
+            <span className="sp-count-tag">{activeServicesCount} Active</span>
+          </div>
+
+          {services.length === 0 && (
+            <div className="sp-empty-box">
+              No services added yet. Add a service below.
+            </div>
+          )}
+
+          {services.length > 0 && (
+            <div className="sp-list">
               {services.map(function (svc) {
+                let svcPriceVal = 0;
+                if (svc.price !== undefined) {
+                  svcPriceVal = svc.price;
+                } else if (svc.ratePerKg !== undefined) {
+                  svcPriceVal = svc.ratePerKg;
+                }
+
                 return (
-                  <div key={svc.id} className={getRowClass(svc.active)}>
-                    <div className="pricing-item-top">
-                      <div className="pricing-item-info">
-                        <input
-                          type="text"
-                          value={svc.label}
-                          onChange={function (e) {
-                            handleServiceFieldChange(svc.id, 'label', e.target.value);
-                          }}
-                          className="pricing-inline-name"
-                          aria-label="Service name"
-                        />
-                        <input
-                          type="text"
-                          value={svc.description}
-                          onChange={function (e) {
-                            handleServiceFieldChange(svc.id, 'description', e.target.value);
-                          }}
-                          className="pricing-inline-desc"
-                          placeholder="Service description..."
-                          aria-label="Service description"
-                        />
-                      </div>
-
-                      <div className="pricing-rate-controls">
-                        <div className="pricing-currency-box">
-                          <span className="pricing-peso-prefix">₱</span>
-                          <input
-                            type="number"
-                            min="0"
-                            step="1"
-                            value={getServicePriceValue(svc)}
-                            onChange={function (e) {
-                              handleServiceFieldChange(svc.id, 'price', e.target.value);
-                            }}
-                            className="pricing-num-input"
-                          />
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={function () {
-                            handleToggleServiceActive(svc.id);
-                          }}
-                          className={getToggleClass(svc.active)}
-                        >
-                          {renderToggleLabel(svc.active)}
-                        </button>
-
-                        {svc.isCustom && (
-                          <button
-                            type="button"
-                            onClick={function () {
-                              handleDeleteCustomService(svc.id);
-                            }}
-                            className="pricing-delete-btn"
-                            title="Delete custom service"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Add Custom Service Form */}
-            <div className="pricing-add-box">
-              <span className="pricing-add-title">Add New Laundry Service Tier</span>
-              <div className="pricing-add-row">
-                <input
-                  type="text"
-                  value={newServiceName}
-                  onChange={function (e) {
-                    setNewServiceName(e.target.value);
-                  }}
-                  placeholder="Service name (e.g. Delicate Handwash)"
-                  className="pricing-text-input"
-                />
-                <input
-                  type="text"
-                  value={newServiceDesc}
-                  onChange={function (e) {
-                    setNewServiceDesc(e.target.value);
-                  }}
-                  placeholder="Short description"
-                  className="pricing-text-input"
-                />
-                <div className="pricing-currency-box">
-                  <span className="pricing-peso-prefix">₱</span>
-                  <input
-                    type="number"
-                    min="0"
-                    step="1"
-                    value={newServiceRate}
-                    onChange={function (e) {
-                      setNewServiceRate(e.target.value);
-                    }}
-                    className="pricing-num-input"
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={handleAddCustomService}
-                  className="pricing-btn-secondary"
-                >
-                  <Plus size={13} />
-                  <span>Add Service</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* =============================================================== */}
-        {/* TAB 2: WEIGHT & COMPARTMENT CAPACITY RULES                      */}
-        {/* =============================================================== */}
-        {activePricingTab === 'weights' && (
-          <div className="pricing-card">
-            <div className="pricing-card-head">
-              <div className="pricing-card-title-group">
-                <h3 className="pricing-card-title">
-                  <Scale size={16} color="#ea580c" />
-                  <span>Weight & Compartment Load Rules (kg)</span>
-                </h3>
-                <p className="pricing-card-sub">
-                  Set minimum billable weight and maximum kg limits shown on locker compartments.
-                </p>
-              </div>
-            </div>
-
-            <div className="pricing-weight-grid">
-              <div className="pricing-weight-field">
-                <span className="pricing-weight-label">Minimum Billable Weight</span>
-                <span className="pricing-weight-sub">Minimum kg charged per laundry bag</span>
-                <div className="pricing-currency-box" style={{ alignSelf: 'flex-start' }}>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.5"
-                    value={weightRules.minBillableKg}
-                    onChange={function (e) {
-                      handleWeightRuleChange('minBillableKg', e.target.value);
-                    }}
-                    className="pricing-num-input"
-                  />
-                  <span className="pricing-unit-suffix">kg</span>
-                </div>
-              </div>
-
-              <div className="pricing-weight-field">
-                <span className="pricing-weight-label">Default Scale Starting Weight</span>
-                <span className="pricing-weight-sub">Initial kg value in Washing & Billing</span>
-                <div className="pricing-currency-box" style={{ alignSelf: 'flex-start' }}>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.5"
-                    value={weightRules.defaultScaleKg}
-                    onChange={function (e) {
-                      handleWeightRuleChange('defaultScaleKg', e.target.value);
-                    }}
-                    className="pricing-num-input"
-                  />
-                  <span className="pricing-unit-suffix">kg</span>
-                </div>
-              </div>
-
-              <div className="pricing-weight-field">
-                <span className="pricing-weight-label">Small Compartment Max</span>
-                <span className="pricing-weight-sub">Displayed on Small kiosk doors</span>
-                <div className="pricing-currency-box" style={{ alignSelf: 'flex-start' }}>
-                  <input
-                    type="number"
-                    min="0"
-                    step="1"
-                    value={weightRules.smallMaxKg}
-                    onChange={function (e) {
-                      handleWeightRuleChange('smallMaxKg', e.target.value);
-                    }}
-                    className="pricing-num-input"
-                  />
-                  <span className="pricing-unit-suffix">kg</span>
-                </div>
-              </div>
-
-              <div className="pricing-weight-field">
-                <span className="pricing-weight-label">Medium Compartment Max</span>
-                <span className="pricing-weight-sub">Displayed on Medium kiosk doors</span>
-                <div className="pricing-currency-box" style={{ alignSelf: 'flex-start' }}>
-                  <input
-                    type="number"
-                    min="0"
-                    step="1"
-                    value={weightRules.mediumMaxKg}
-                    onChange={function (e) {
-                      handleWeightRuleChange('mediumMaxKg', e.target.value);
-                    }}
-                    className="pricing-num-input"
-                  />
-                  <span className="pricing-unit-suffix">kg</span>
-                </div>
-              </div>
-
-              <div className="pricing-weight-field">
-                <span className="pricing-weight-label">Large Compartment Max</span>
-                <span className="pricing-weight-sub">Displayed on Large kiosk doors</span>
-                <div className="pricing-currency-box" style={{ alignSelf: 'flex-start' }}>
-                  <input
-                    type="number"
-                    min="0"
-                    step="1"
-                    value={weightRules.largeMaxKg}
-                    onChange={function (e) {
-                      handleWeightRuleChange('largeMaxKg', e.target.value);
-                    }}
-                    className="pricing-num-input"
-                  />
-                  <span className="pricing-unit-suffix">kg</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* =============================================================== */}
-        {/* TAB 3: SOAP, DETERGENT, SOFTENER & SURCHARGES                   */}
-        {/* =============================================================== */}
-        {activePricingTab === 'addons' && (
-          <div className="pricing-card">
-            <div className="pricing-card-head">
-              <div className="pricing-card-title-group">
-                <h3 className="pricing-card-title">
-                  <Droplets size={16} color="#ea580c" />
-                  <span>Soap, Softener & Additional Charges</span>
-                </h3>
-                <p className="pricing-card-sub">
-                  Manage detergent soap, fabric conditioner, bleach, and special handling fees.
-                </p>
-              </div>
-              <span className="pricing-count-pill">{activeAddonsCount} Active</span>
-            </div>
-
-            <div className="pricing-items-list">
-              {addons.length === 0 && (
-                <div style={{ padding: '1rem', textAlign: 'center', color: '#64748b', fontSize: '0.8125rem', background: '#f8fafc', borderRadius: '0', border: '1px dashed #cbd5e1' }}>
-                  No soap, softener, or surcharge items configured yet. Add an item below.
-                </div>
-              )}
-              {addons.map(function (item) {
-                return (
-                  <div key={item.id} className={getRowClass(item.active)}>
-                    <div className="pricing-item-top">
-                      <div className="pricing-item-info">
-                        <input
-                          type="text"
-                          value={item.label}
-                          onChange={function (e) {
-                            handleAddonFieldChange(item.id, 'label', e.target.value);
-                          }}
-                          className="pricing-inline-name"
-                          aria-label="Add-on name"
-                        />
-                        <input
-                          type="text"
-                          value={item.description}
-                          onChange={function (e) {
-                            handleAddonFieldChange(item.id, 'description', e.target.value);
-                          }}
-                          className="pricing-inline-desc"
-                          placeholder="Item description..."
-                          aria-label="Add-on description"
-                        />
-                      </div>
-
-                      <div className="pricing-rate-controls">
-                        <div className="pricing-currency-box">
-                          <span className="pricing-peso-prefix">₱</span>
-                          <input
-                            type="number"
-                            min="0"
-                            step="1"
-                            value={item.price}
-                            onChange={function (e) {
-                              handleAddonFieldChange(item.id, 'price', e.target.value);
-                            }}
-                            className="pricing-num-input"
-                          />
-                          <span className="pricing-unit-suffix">/load</span>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={function () {
-                            handleToggleAddonActive(item.id);
-                          }}
-                          className={getToggleClass(item.active)}
-                        >
-                          {renderToggleLabel(item.active)}
-                        </button>
-
-                        {item.isCustom && (
-                          <button
-                            type="button"
-                            onClick={function () {
-                              handleDeleteCustomAddon(item.id);
-                            }}
-                            className="pricing-delete-btn"
-                            title="Delete custom item"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        )}
-                      </div>
+                  <div key={svc.id} className="sp-row-card">
+                    <div className="sp-row-main">
+                      <input
+                        type="text"
+                        value={svc.label}
+                        onChange={function (e) { handleServiceFieldChange(svc.id, 'label', e.target.value); }}
+                        className="sp-inline-title"
+                        placeholder="Service name"
+                      />
+                      <input
+                        type="text"
+                        value={svc.description}
+                        onChange={function (e) { handleServiceFieldChange(svc.id, 'description', e.target.value); }}
+                        className="sp-inline-desc"
+                        placeholder="Short description"
+                      />
                     </div>
 
-                    <div className="pricing-addon-meta-row">
-                      <span className={getCategoryBadgeClass(item.category)}>
-                        {renderCategoryLabel(item.category)}
-                      </span>
+                    <div className="sp-row-controls">
+                      <div className="sp-price-box">
+                        <span className="sp-currency">₱</span>
+                        <input
+                          type="number"
+                          step="1"
+                          min="0"
+                          value={svcPriceVal}
+                          onChange={function (e) { handleServiceFieldChange(svc.id, 'price', e.target.value); }}
+                          className="sp-num-input"
+                        />
+                      </div>
 
                       <button
                         type="button"
-                        onClick={function () {
-                          handleToggleAddonAutoApply(item.id);
-                        }}
-                        className={getAutoModeClass(item.autoApply)}
+                        onClick={function () { handleToggleServiceActive(svc.id); }}
+                        className={getToggleBtnClass(svc.active)}
                       >
-                        {renderAutoModeLabel(item.autoApply)}
+                        {svc.active && <span>Active</span>}
+                        {!svc.active && <span>Disabled</span>}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={function () { handleRemoveService(svc.id); }}
+                        className="sp-remove-btn"
+                      >
+                        Remove
                       </button>
                     </div>
                   </div>
                 );
               })}
             </div>
+          )}
 
-            {/* Add Custom Soap or Surcharge Form */}
-            <div className="pricing-add-box">
-              <span className="pricing-add-title">Add Soap, Consumable, or Surcharge</span>
-              <div className="pricing-add-row">
+          <div className="sp-add-bar">
+            <span className="sp-add-label">ADD SERVICE</span>
+            <div className="sp-add-inputs">
+              <input
+                type="text"
+                value={newServiceName}
+                onChange={function (e) { setNewServiceName(e.target.value); }}
+                placeholder="Service name (e.g. Wash & Dry)"
+                className="sp-text-input"
+              />
+              <input
+                type="text"
+                value={newServiceDesc}
+                onChange={function (e) { setNewServiceDesc(e.target.value); }}
+                placeholder="Description"
+                className="sp-text-input"
+              />
+              <div className="sp-price-box">
+                <span className="sp-currency">₱</span>
                 <input
-                  type="text"
-                  value={newAddonName}
-                  onChange={function (e) {
-                    setNewAddonName(e.target.value);
-                  }}
-                  placeholder="e.g. Scent Booster Beads or Extra Bag"
-                  className="pricing-text-input"
+                  type="number"
+                  step="1"
+                  min="0"
+                  value={newServicePrice}
+                  onChange={function (e) { setNewServicePrice(e.target.value); }}
+                  placeholder="0"
+                  className="sp-num-input"
                 />
-                {isAddingCategory && (
-                  <div className="pricing-category-inline">
-                    <input
-                      type="text"
-                      value={newCategoryInput}
-                      onChange={function (e) {
-                        setNewCategoryInput(e.target.value);
-                      }}
-                      onKeyDown={function (e) {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          handleSaveNewCategory();
-                        }
-                      }}
-                      placeholder="New category name"
-                      maxLength={30}
-                      className="pricing-text-input pricing-category-input"
-                    />
-                    <button
-                      type="button"
-                      className="pricing-btn-secondary pricing-category-save-btn"
-                      onClick={handleSaveNewCategory}
-                    >
-                      Add
-                    </button>
-                    <button
-                      type="button"
-                      className="pricing-btn-secondary pricing-category-cancel-btn"
-                      onClick={function () {
-                        setIsAddingCategory(false);
-                        setNewCategoryInput('');
-                      }}
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                )}
-                {!isAddingCategory && addonCategories.length === 0 && (
-                  <button
-                    type="button"
-                    className="pricing-btn-secondary pricing-add-category-btn"
-                    onClick={function () {
-                      setIsAddingCategory(true);
-                    }}
-                  >
-                    + Category
-                  </button>
-                )}
-                {!isAddingCategory && addonCategories.length > 0 && (
-                  <select
-                    value={newAddonCategory}
-                    onChange={handleCategorySelectChange}
-                    className="pricing-select-input"
-                  >
-                    {addonCategories.map(function (cat) {
-                      return (
-                        <option key={cat} value={cat}>
-                          {cat}
-                        </option>
-                      );
-                    })}
-                    <option value="__ADD_CATEGORY__">+ Add Category</option>
-                  </select>
-                )}
-                <div className="pricing-currency-box">
-                  <span className="pricing-peso-prefix">₱</span>
-                  <input
-                    type="number"
-                    min="0"
-                    step="1"
-                    value={newAddonPrice}
-                    onChange={function (e) {
-                      setNewAddonPrice(e.target.value);
-                    }}
-                    className="pricing-num-input"
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={handleAddCustomAddon}
-                  className="pricing-btn-secondary"
-                >
-                  <Plus size={13} />
-                  <span>Add Item</span>
-                </button>
+              </div>
+              <button
+                type="button"
+                onClick={handleAddService}
+                className="sp-add-btn"
+              >
+                Add Service
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 5. WEIGHT RULES TAB */}
+      {!isLoading && activePricingTab === 'weights' && (
+        <div className="sp-panel">
+          <div className="sp-panel-head">
+            <div>
+              <h3 className="sp-panel-title">Weight Rules</h3>
+              <p className="sp-panel-sub">Set minimum weight and compartment limits in kg.</p>
+            </div>
+          </div>
+
+          <div className="sp-weights-grid">
+            <div className="sp-weight-cell">
+              <label className="sp-weight-title">Minimum Billable Weight</label>
+              <span className="sp-weight-sub">Minimum kg per order</span>
+              <div className="sp-price-box">
+                <input
+                  type="number"
+                  step="0.5"
+                  min="0"
+                  value={weightRules.minBillableKg}
+                  onChange={function (e) { handleWeightRuleChange('minBillableKg', e.target.value); }}
+                  className="sp-num-input"
+                />
+                <span className="sp-unit">kg</span>
+              </div>
+            </div>
+
+            <div className="sp-weight-cell">
+              <label className="sp-weight-title">Default Scale Weight</label>
+              <span className="sp-weight-sub">Starting value in Washing &amp; Billing</span>
+              <div className="sp-price-box">
+                <input
+                  type="number"
+                  step="0.5"
+                  min="0"
+                  value={weightRules.defaultScaleKg}
+                  onChange={function (e) { handleWeightRuleChange('defaultScaleKg', e.target.value); }}
+                  className="sp-num-input"
+                />
+                <span className="sp-unit">kg</span>
+              </div>
+            </div>
+
+            <div className="sp-weight-cell">
+              <label className="sp-weight-title">Small Compartment Max</label>
+              <span className="sp-weight-sub">Max weight for Small doors</span>
+              <div className="sp-price-box">
+                <input
+                  type="number"
+                  step="0.5"
+                  min="0"
+                  value={weightRules.smallMaxKg}
+                  onChange={function (e) { handleWeightRuleChange('smallMaxKg', e.target.value); }}
+                  className="sp-num-input"
+                />
+                <span className="sp-unit">kg</span>
+              </div>
+            </div>
+
+            <div className="sp-weight-cell">
+              <label className="sp-weight-title">Medium Compartment Max</label>
+              <span className="sp-weight-sub">Max weight for Medium doors</span>
+              <div className="sp-price-box">
+                <input
+                  type="number"
+                  step="0.5"
+                  min="0"
+                  value={weightRules.mediumMaxKg}
+                  onChange={function (e) { handleWeightRuleChange('mediumMaxKg', e.target.value); }}
+                  className="sp-num-input"
+                />
+                <span className="sp-unit">kg</span>
+              </div>
+            </div>
+
+            <div className="sp-weight-cell">
+              <label className="sp-weight-title">Large Compartment Max</label>
+              <span className="sp-weight-sub">Max weight for Large doors</span>
+              <div className="sp-price-box">
+                <input
+                  type="number"
+                  step="0.5"
+                  min="0"
+                  value={weightRules.largeMaxKg}
+                  onChange={function (e) { handleWeightRuleChange('largeMaxKg', e.target.value); }}
+                  className="sp-num-input"
+                />
+                <span className="sp-unit">kg</span>
               </div>
             </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
+
+      {/* 6. ADD-ONS TAB */}
+      {!isLoading && activePricingTab === 'addons' && (
+        <div className="sp-panel">
+          <div className="sp-panel-head">
+            <div>
+              <h3 className="sp-panel-title">Add-ons &amp; Charges</h3>
+              <p className="sp-panel-sub">Manage detergents, softeners, and extra fees.</p>
+            </div>
+            <span className="sp-count-tag">{activeAddonsCount} Active</span>
+          </div>
+
+          {addons.length === 0 && (
+            <div className="sp-empty-box">
+              No add-ons added yet. Add an item below.
+            </div>
+          )}
+
+          {addons.length > 0 && (
+            <div className="sp-list">
+              {addons.map(function (addon) {
+                return (
+                  <div key={addon.id} className="sp-row-card">
+                    <div className="sp-row-main">
+                      <div className="sp-addon-top">
+                        <input
+                          type="text"
+                          value={addon.label}
+                          onChange={function (e) { handleAddonFieldChange(addon.id, 'label', e.target.value); }}
+                          className="sp-inline-title"
+                          placeholder="Add-on name"
+                        />
+                        <span className="sp-cat-tag">
+                          {renderCategoryLabel(addon.category)}
+                        </span>
+                      </div>
+                      <input
+                        type="text"
+                        value={addon.description}
+                        onChange={function (e) { handleAddonFieldChange(addon.id, 'description', e.target.value); }}
+                        className="sp-inline-desc"
+                        placeholder="Short description"
+                      />
+                    </div>
+
+                    <div className="sp-row-controls">
+                      <div className="sp-price-box">
+                        <span className="sp-currency">₱</span>
+                        <input
+                          type="number"
+                          step="1"
+                          min="0"
+                          value={addon.price}
+                          onChange={function (e) { handleAddonFieldChange(addon.id, 'price', e.target.value); }}
+                          className="sp-num-input"
+                        />
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={function () { handleToggleAddonAutoApply(addon.id); }}
+                        className={getAutoBtnClass(addon.autoApply)}
+                      >
+                        {addon.autoApply && <span>Auto-apply</span>}
+                        {!addon.autoApply && <span>Optional</span>}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={function () { handleToggleAddonActive(addon.id); }}
+                        className={getToggleBtnClass(addon.active)}
+                      >
+                        {addon.active && <span>Active</span>}
+                        {!addon.active && <span>Disabled</span>}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={function () { handleRemoveAddon(addon.id); }}
+                        className="sp-remove-btn"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="sp-add-bar">
+            <span className="sp-add-label">ADD ITEM</span>
+            <div className="sp-add-inputs">
+              <input
+                type="text"
+                value={newAddonName}
+                onChange={function (e) { setNewAddonName(e.target.value); }}
+                placeholder="Item name (e.g. Tide, Downy)"
+                className="sp-text-input"
+              />
+
+              {isAddingCategory && (
+                <div className="sp-cat-inline">
+                  <input
+                    type="text"
+                    value={newCategoryInput}
+                    onChange={function (e) { setNewCategoryInput(e.target.value); }}
+                    onKeyDown={function (e) {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleSaveNewCategory();
+                      }
+                    }}
+                    placeholder="Category name"
+                    maxLength={30}
+                    className="sp-text-input"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleSaveNewCategory}
+                    className="sp-add-btn"
+                  >
+                    Add
+                  </button>
+                  <button
+                    type="button"
+                    onClick={function () {
+                      setIsAddingCategory(false);
+                      setNewCategoryInput('');
+                    }}
+                    className="sp-btn-secondary"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              )}
+
+              {!isAddingCategory && addonCategories.length === 0 && (
+                <button
+                  type="button"
+                  onClick={function () { setIsAddingCategory(true); }}
+                  className="sp-btn-secondary"
+                >
+                  + Category
+                </button>
+              )}
+
+              {!isAddingCategory && addonCategories.length > 0 && (
+                <select
+                  value={newAddonCategory}
+                  onChange={handleCategorySelectChange}
+                  className="sp-select-input"
+                >
+                  {addonCategories.map(function (cat) {
+                    return (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    );
+                  })}
+                  <option value="__ADD_CATEGORY__">+ Add Category</option>
+                </select>
+              )}
+
+              <div className="sp-price-box">
+                <span className="sp-currency">₱</span>
+                <input
+                  type="number"
+                  step="1"
+                  min="0"
+                  value={newAddonPrice}
+                  onChange={function (e) { setNewAddonPrice(e.target.value); }}
+                  className="sp-num-input"
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={handleAddCustomAddon}
+                className="sp-add-btn"
+              >
+                Add Item
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

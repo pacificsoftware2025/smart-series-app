@@ -15,7 +15,6 @@ export function InWashTab(props) {
   const [inWashOrders, setInWashOrders] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeFilter, setActiveFilter] = useState('all'); // 'all' | 'cold' | 'rush'
   const [updatingOrderId, setUpdatingOrderId] = useState('');
   const [statusNotice, setStatusNotice] = useState('');
 
@@ -69,15 +68,6 @@ export function InWashTab(props) {
       }
     }
 
-    if (activeFilter === 'cold') {
-      const temp = (order.temperature || '').toLowerCase();
-      return temp.includes('cold');
-    }
-    if (activeFilter === 'rush') {
-      const notes = (order.special_instructions || '').toLowerCase();
-      return notes.includes('express') || notes.includes('rush');
-    }
-
     return true;
   });
 
@@ -97,13 +87,6 @@ export function InWashTab(props) {
       'Service: ' + (order.service_tier || 'Laundry Service') + '\n' +
       'Care: ' + (order.temperature || 'Cold')
     );
-  }
-
-  function getFilterBtnClass(filterName) {
-    if (activeFilter === filterName) {
-      return 'iw-filter-btn is-active';
-    }
-    return 'iw-filter-btn';
   }
 
   // Action: Mark order as ready_for_delivery so it moves to the Rider For Delivery queue
@@ -162,7 +145,7 @@ export function InWashTab(props) {
               onClick={onNavigateToBilling}
               className="iw-btn-primary"
             >
-              Intake &amp; Bill Next Bag
+              Bill Next Bag
             </button>
           )}
         </div>
@@ -210,30 +193,6 @@ export function InWashTab(props) {
           placeholder="Search customer name, order ID, or service..."
           className="iw-search-input"
         />
-
-        <div className="iw-filter-group">
-          <button
-            type="button"
-            onClick={function () { setActiveFilter('all'); }}
-            className={getFilterBtnClass('all')}
-          >
-            All ({inWashOrders.length})
-          </button>
-          <button
-            type="button"
-            onClick={function () { setActiveFilter('cold'); }}
-            className={getFilterBtnClass('cold')}
-          >
-            Cold Wash
-          </button>
-          <button
-            type="button"
-            onClick={function () { setActiveFilter('rush'); }}
-            className={getFilterBtnClass('rush')}
-          >
-            Express / Rush
-          </button>
-        </div>
       </div>
 
       {/* 4. LOADING / EMPTY / BATCH CARDS */}
@@ -339,17 +298,6 @@ export function InWashTab(props) {
                       <span className="iw-spec-val">{addonsSummary}</span>
                     </div>
                   )}
-                </div>
-
-                {/* Cycle Bar */}
-                <div className="iw-progress-block">
-                  <div className="iw-progress-meta">
-                    <span>CYCLE PROGRESS</span>
-                    <span>WASH &amp; RINSE</span>
-                  </div>
-                  <div className="iw-progress-track">
-                    <div className="iw-progress-fill" style={{ width: '65%' }}></div>
-                  </div>
                 </div>
 
                 {/* Footer */}

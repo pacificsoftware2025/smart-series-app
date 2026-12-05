@@ -36,7 +36,7 @@
   background-color: #ea580c;
   color: #ffffff;
   border: none;
-  border-radius: 0;
+  border-radius: 5px;
   padding: 0.55rem 1rem;
   font-size: 0.8125rem;
   font-weight: 800;
@@ -51,7 +51,7 @@
   background-color: #ffffff;
   color: #334155;
   border: 1px solid #cbd5e1;
-  border-radius: 0;
+  border-radius: 5px;
   padding: 0.55rem 0.9rem;
   font-size: 0.8125rem;
   font-weight: 700;
@@ -69,7 +69,7 @@
   grid-template-columns: repeat(3, 1fr);
   background-color: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 0;
+  border-radius: 5px;
 }
 
 @media (max-width: 900px) {
@@ -146,7 +146,7 @@
   background-color: #ffffff;
   color: #475569;
   border: 1px solid #cbd5e1;
-  border-radius: 0;
+  border-radius: 5px;
   padding: 0.5rem 0.85rem;
   font-size: 0.78rem;
   font-weight: 700;
@@ -169,7 +169,7 @@
   padding: 0.5rem 0.85rem;
   background-color: #ffffff;
   border: 1px solid #cbd5e1;
-  border-radius: 0;
+  border-radius: 5px;
   font-size: 0.8125rem;
   color: #0f172a;
   outline: none;
@@ -186,13 +186,13 @@
   color: #dc2626;
   font-size: 0.8125rem;
   font-weight: 600;
-  border-radius: 0;
+  border-radius: 5px;
 }
 
 .lm-state-box {
   background-color: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 0;
+  border-radius: 5px;
   padding: 3rem 1.5rem;
   text-align: center;
   display: flex;
@@ -238,7 +238,7 @@
   background-color: #ffffff;
   border: 1px solid #e2e8f0;
   border-top: 3px solid #cbd5e1;
-  border-radius: 0;
+  border-radius: 5px;
   padding: 0.95rem 1rem;
   display: flex;
   flex-direction: column;
@@ -289,7 +289,7 @@
   background-color: #0f172a;
   color: #ffffff;
   padding: 0.15rem 0.45rem;
-  border-radius: 0;
+  border-radius: 5px;
 }
 
 .lm-size-tag {
@@ -299,14 +299,14 @@
   background-color: #f1f5f9;
   border: 1px solid #e2e8f0;
   padding: 0.15rem 0.45rem;
-  border-radius: 0;
+  border-radius: 5px;
 }
 
 .lm-door-tag {
   font-size: 0.65rem;
   font-weight: 800;
   padding: 0.15rem 0.45rem;
-  border-radius: 0;
+  border-radius: 5px;
   letter-spacing: 0.04em;
 }
 
@@ -394,7 +394,7 @@
   background-color: #ffffff;
   color: #334155;
   border: 1px solid #cbd5e1;
-  border-radius: 0;
+  border-radius: 5px;
   padding: 0.45rem 0.6rem;
   font-size: 0.74rem;
   font-weight: 700;
@@ -417,15 +417,33 @@
   color: #ffffff;
 }
 
+.lm-card-btn.is-dark:hover:not(:disabled) {
+  background-color: #1e293b;
+  border-color: #1e293b;
+  color: #ffffff;
+}
+
 .lm-card-btn.is-orange-outline {
   border-color: #fdba74;
   color: #c2410c;
   background-color: #fff7ed;
 }
 
+.lm-card-btn.is-orange-outline:hover:not(:disabled) {
+  border-color: #ea580c;
+  color: #9a3412;
+  background-color: #ffedd5;
+}
+
 .lm-card-btn.is-green-solid {
   background-color: #10b981;
   border-color: #10b981;
+  color: #ffffff;
+}
+
+.lm-card-btn.is-green-solid:hover:not(:disabled) {
+  background-color: #059669;
+  border-color: #059669;
   color: #ffffff;
 }
 
@@ -446,7 +464,7 @@
   max-width: 520px;
   background-color: #ffffff;
   border: 1px solid #cbd5e1;
-  border-radius: 0;
+  border-radius: 5px;
   display: flex;
   flex-direction: column;
 }
@@ -476,7 +494,7 @@
   background-color: #f1f5f9;
   color: #334155;
   border: 1px solid #cbd5e1;
-  border-radius: 0;
+  border-radius: 5px;
   padding: 0.3rem 0.65rem;
   font-size: 0.75rem;
   font-weight: 700;
