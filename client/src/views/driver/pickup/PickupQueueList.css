@@ -8,6 +8,30 @@
   gap: 0.85rem;
 }
 
+.locker-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.locker-filter-btn {
+  padding: 0.4rem 0.75rem;
+  border-radius: 9999px;
+  border: 1.5px solid #e2e8f0;
+  background-color: #ffffff;
+  color: #475569;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.locker-filter-btn.active {
+  background-color: #ea580c;
+  border-color: #ea580c;
+  color: #ffffff;
+}
+
 .queue-header-row {
   display: flex;
   justify-content: flex-end;

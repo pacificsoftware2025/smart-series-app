@@ -17,36 +17,30 @@ import { PickupQueueList } from './pickup/PickupQueueList';
 import { PickupWorkflowModal } from './pickup/PickupWorkflowModal';
 import { DeliveryQueueList } from './delivery/DeliveryQueueList';
 import { DeliveryWorkflowModal } from './delivery/DeliveryWorkflowModal';
-import { fetchOrders, collectOrder, deliverCleanOrder } from '../../services/api';
+import { fetchOrders, fetchLockerStations, collectOrder, deliverCleanOrder } from '../../services/api';
 import './DriverView.css';
 
-// Helper to format timestamps into relative time
-function formatRelativeTime(timestamp) {
-  if (!timestamp) return 'Dropped recently';
-  const now = new Date();
-  const past = new Date(timestamp);
-  const diffMs = now - past;
-  const diffMins = Math.floor(diffMs / (1000 * 60));
-  const diffHours = Math.floor(diffMins / 60);
-
-  if (diffMins < 1) return 'Dropped just now';
-  if (diffMins < 60) return `Dropped ${diffMins}m ago`;
-  if (diffHours < 24) return `Dropped ${diffHours}h ago`;
-  return past.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+// Formats the exact time the user dropped the laundry in the locker
+function formatDropTime(timestamp) {
+  if (!timestamp) return '--:--';
+  const parsed = new Date(timestamp);
+  if (Number.isNaN(parsed.getTime())) return '--:--';
+  return parsed.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
 // Maps backend order to Pickup card
 function mapPendingOrder(o) {
   return {
     id: o.id,
+    stationId: o.station_id || '',
     distanceKm: 0.3,
     distanceText: '0.3 km away',
-    stationName: `Central Mall Hub (${o.station_id || 'CMH-01'})`,
+    stationName: o.station_name || 'Locker Station',
     lockerNumber: String(o.dropoff_box_number || o.compartment_number || '01').padStart(2, '0'),
     customerName: o.customer_name || 'Customer',
-    serviceType: o.service_tier || 'Wash, Dry & Fold',
     loadSize: o.service_size || 'Medium (7kg)',
-    droppedTime: formatRelativeTime(o.created_at),
+    droppedTime: formatDropTime(o.created_at),
+    createdAtMs: o.created_at ? new Date(o.created_at).getTime() : 0,
     status: o.status,
   };
 }
@@ -67,13 +61,14 @@ function mapDeliveryOrder(o) {
 
   return {
     id: o.id,
+    stationId: o.station_id || '',
     distanceKm: 0.3,
     distanceText: '0.3 km away',
-    stationName: `Central Mall Hub (${o.station_id || 'CMH-01'})`,
+    stationName: o.station_name || 'Locker Station',
     laundryBagNumber: tagCode,
     customerName: o.customer_name || 'Customer',
-    serviceType: o.service_tier || 'Wash, Dry & Fold',
     weightKg: finalWeight,
+    createdAtMs: o.created_at ? new Date(o.created_at).getTime() : 0,
     status: o.status,
   };
 }
@@ -100,6 +95,8 @@ export function DriverView() {
   // Live route queues
   const [pendingOrders, setPendingOrders] = useState([]);
   const [deliveryOrders, setDeliveryOrders] = useState([]);
+  const [lockerOptions, setLockerOptions] = useState([]);
+  const [selectedLocker, setSelectedLocker] = useState('ALL');
 
   // Workflow Modal States
   const [selectedPickupOrder, setSelectedPickupOrder] = useState(null);
@@ -128,28 +125,48 @@ export function DriverView() {
   // Load live tasks from cloud database
   const loadRouteData = useCallback(async function () {
     try {
-      const allOrders = await fetchOrders();
+      const operatorId = (user && (user.operatorId || user.operator_id)) || null;
+      const [allOrders, stations] = await Promise.all([
+        fetchOrders(null, operatorId),
+        fetchLockerStations(operatorId),
+      ]);
+
+      const nameSet = new Set();
+      if (Array.isArray(stations)) {
+        stations.forEach((s) => {
+          if (s && s.name) nameSet.add(s.name);
+        });
+      }
+
       if (Array.isArray(allOrders)) {
         // 1. Pickups: orders with status 'dropped_off' (dirty laundry in locker)
         const droppedOff = allOrders.filter(o => o.status === 'dropped_off');
-        setPendingOrders(droppedOff.map(mapPendingOrder));
+        const mappedPickups = droppedOff.map(mapPendingOrder);
+        setPendingOrders(mappedPickups);
 
         // 2. Deliveries: ONLY orders with status 'ready_for_delivery' appear in Rider For Delivery tab
         const toDeliver = allOrders.filter(function (o) {
           return o.status === 'ready_for_delivery';
         });
-        setDeliveryOrders(toDeliver.map(mapDeliveryOrder));
+        const mappedDeliveries = toDeliver.map(mapDeliveryOrder);
+        setDeliveryOrders(mappedDeliveries);
+
+        mappedPickups.forEach((o) => { if (o.stationName) nameSet.add(o.stationName); });
+        mappedDeliveries.forEach((o) => { if (o.stationName) nameSet.add(o.stationName); });
 
         // 3. Completed count
         const completed = allOrders.filter(o => o.status === 'completed');
         setCompletedCount(completed.length);
       }
+
+      const sortedLockers = Array.from(nameSet).sort((a, b) => a.localeCompare(b));
+      setLockerOptions(sortedLockers);
     } catch (err) {
       console.warn('[DriverView] Error fetching route queues:', err);
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [user]);
 
   useEffect(() => {
     loadRouteData();
@@ -362,6 +379,9 @@ export function DriverView() {
               {activeDriverTab === 'pickups' && (
                 <PickupQueueList 
                   orders={pendingOrders}
+                  lockerOptions={lockerOptions}
+                  selectedLocker={selectedLocker}
+                  onSelectLocker={setSelectedLocker}
                   onStartPickup={handleStartPickup}
                 />
               )}
@@ -370,6 +390,9 @@ export function DriverView() {
               {activeDriverTab === 'deliveries' && (
                 <DeliveryQueueList 
                   deliveries={deliveryOrders}
+                  lockerOptions={lockerOptions}
+                  selectedLocker={selectedLocker}
+                  onSelectLocker={setSelectedLocker}
                   onStartDelivery={handleStartDelivery}
                 />
               )}
