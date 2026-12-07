@@ -1,5 +1,5 @@
 import React from 'react';
-import { MapPin, Box, ArrowRight, CheckCircle2, PackageCheck, Sparkles } from 'lucide-react';
+import { MapPin, Box, ArrowRight, CheckCircle2, Clock } from 'lucide-react';
 import './DeliveryQueueList.css';
 
 // ==============================================================================
@@ -75,40 +75,37 @@ export function DeliveryQueueList(props) {
 
           <div className="delivery-cards-list">
             {sortedDeliveries.map(function (delivery, index) {
-              const bagTag = delivery.laundryBagNumber || 'BAG-8821';
               const distanceText = delivery.distanceText || (delivery.distanceKm !== undefined ? delivery.distanceKm + ' km away' : '0.3 km away');
               const stationName = delivery.stationName || 'Locker Station';
               const customerName = delivery.customerName || 'Customer';
+              const readyTime = delivery.readyTime || '--:--';
               const weightText = delivery.weightKg !== undefined ? delivery.weightKg + ' kg (Verified)' : '5.2 kg (Verified)';
 
               return (
                 <div key={delivery.id || index} className="delivery-order-card">
-                  {/* Card Top: Distance & Dynamic Allocation Pill */}
+                  {/* Card Top: Distance & Compartment Badge */}
                   <div className="delivery-card-top">
                     <div className="delivery-distance-chip">
                       <MapPin size={13} />
                       <span>{distanceText}</span>
                     </div>
 
-                    <div className="delivery-free-box-pill">
-                      <Box size={13} />
+                    <div className="delivery-box-badge-pill">
+                      <Box size={14} />
                       <span>ANY AVAILABLE BOX</span>
                     </div>
                   </div>
 
-                  {/* Station & Clean Bag Tag */}
+                  {/* Locker Name & Ready Time */}
                   <div className="delivery-station-block">
-                    <div className="clean-tag-row">
-                      <span className="clean-bag-chip">{bagTag}</span>
-                      <span className="clean-ready-badge">
-                        <Sparkles size={11} />
-                        <span>CLEAN & FOLDED</span>
-                      </span>
-                    </div>
                     <h4 className="delivery-station-title">{stationName}</h4>
+                    <div className="delivery-time-row">
+                      <Clock size={12} />
+                      <span>{readyTime}</span>
+                    </div>
                   </div>
 
-                  {/* Customer & Verified Weight Row (Service Type excluded) */}
+                  {/* Customer & Verified Weight Row */}
                   <div className="delivery-specs-grid">
                     <div className="spec-item">
                       <span className="spec-lbl">CUSTOMER</span>
@@ -126,13 +123,12 @@ export function DeliveryQueueList(props) {
                     </div>
                   </div>
 
-                  {/* Action Button: Deliver to Locker (Any Available Box) */}
+                  {/* Action Button: Deliver to Locker */}
                   <button
                     type="button"
                     onClick={function () { onStartDelivery(delivery); }}
                     className="start-delivery-btn"
                   >
-                    <PackageCheck size={17} />
                     <span>Deliver to Locker</span>
                     <ArrowRight size={16} />
                   </button>

@@ -811,3 +811,32 @@ export async function markOrderReadyForDelivery(orderId) {
 
   return data;
 }
+
+/**
+ * Queues a remote door-open command for the physical kiosk terminal (SDK openBox).
+ * Route: POST /api/stations/:stationId/remote-open
+ */
+export async function requestRemoteOpenBox(stationId, boxNumber, orderId) {
+  const normId = encodeURIComponent(String(stationId || '').trim().toUpperCase());
+  const res = await fetch(`${BASE_URL}/stations/${normId}/remote-open`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      boxNumber: String(boxNumber || '').trim().padStart(2, '0'),
+      orderId: orderId || null,
+    }),
+  });
+
+  let data = {};
+  try {
+    data = await res.json();
+  } catch (err) {
+    data = {};
+  }
+
+  if (!res.ok) {
+    throw new Error((data && data.message) || `Failed to open Box #${boxNumber}.`);
+  }
+
+  return data;
+}

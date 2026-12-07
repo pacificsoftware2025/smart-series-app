@@ -68,6 +68,7 @@ function mapDeliveryOrder(o) {
     laundryBagNumber: tagCode,
     customerName: o.customer_name || 'Customer',
     weightKg: finalWeight,
+    readyTime: formatDropTime(o.updated_at || o.created_at),
     createdAtMs: o.created_at ? new Date(o.created_at).getTime() : 0,
     status: o.status,
   };

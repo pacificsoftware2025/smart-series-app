@@ -16,7 +16,7 @@ import {
   Loader2
 } from 'lucide-react';
 import { SwipeConfirmButton } from '../common/SwipeConfirmButton';
-import { fetchStationCompartments, deliverCleanOrder } from '../../../services/api';
+import { fetchStationCompartments, deliverCleanOrder, requestRemoteOpenBox } from '../../../services/api';
 import './DeliveryWorkflowModal.css';
 
 // ==============================================================================
@@ -46,6 +46,7 @@ export function DeliveryWorkflowModal(props) {
   const [manualTagInput, setManualTagInput] = useState('');
   const [scannedBagTag, setScannedBagTag] = useState('');
   const [isSubmittingDelivery, setIsSubmittingDelivery] = useState(false);
+  const [openError, setOpenError] = useState('');
 
   // Fetch real vacant boxes when modal opens
   useEffect(function () {
@@ -54,6 +55,7 @@ export function DeliveryWorkflowModal(props) {
       setCompartmentUnlocked(false);
       setIsActuatingRelay(false);
       setFlashlightOn(false);
+      setOpenError('');
       setInputMethod('scan');
 
       // Initialize bag tag
@@ -79,7 +81,7 @@ export function DeliveryWorkflowModal(props) {
 
       // Fetch live available boxes from cloud database
       setIsLoadingBoxes(true);
-      const targetStation = (order && order.station_id) || 'SLL-31690';
+      const targetStation = (order && (order.stationId || order.station_id)) || 'CMH-01';
       fetchStationCompartments(targetStation)
         .then(function (comps) {
           if (Array.isArray(comps)) {
@@ -107,7 +109,8 @@ export function DeliveryWorkflowModal(props) {
   }
 
   let bagTag = scannedBagTag || 'BAG-8821';
-  let stationName = order.stationName || `Central Mall Hub (${order.station_id || 'CMH-01'})`;
+  let stationName = order.stationName || 'Locker Station';
+  let targetStationId = order.stationId || order.station_id || '';
   let customerName = order.customerName || order.customer_name || 'Customer';
   let serviceType = order.serviceType || order.service_tier || 'Wash, Dry & Fold';
   let weightText = '5.2 kg';
@@ -156,14 +159,23 @@ export function DeliveryWorkflowModal(props) {
     return 'bag-option-tab delivery-tab';
   }
 
-  // STEP 2 HANDLER: Pop Selected Available Locker Compartment
-  function handlePopLockerBox() {
+  // STEP 2 HANDLER: Pop Selected Available Locker Compartment via Kiosk SDK
+  async function handlePopLockerBox() {
+    if (isActuatingRelay) return;
+    setOpenError('');
     setIsActuatingRelay(true);
 
-    setTimeout(function () {
-      setIsActuatingRelay(false);
+    try {
+      if (!targetStationId) {
+        throw new Error('Missing station ID for this locker order.');
+      }
+      await requestRemoteOpenBox(targetStationId, chosenBoxNumber, order.id);
       setCompartmentUnlocked(true);
-    }, 750);
+    } catch (err) {
+      setOpenError(err.message || 'Unable to send unlock command to locker.');
+    } finally {
+      setIsActuatingRelay(false);
+    }
   }
 
   function handleProceedToSwipe() {
@@ -528,77 +540,49 @@ export function DeliveryWorkflowModal(props) {
               )}
             </div>
 
-            {/* Camera Viewfinder */}
-            <div className="driver-viewfinder-viewport">
-              <div className="driver-viewfinder-glass">
-                
-                {!compartmentUnlocked && !isActuatingRelay && (
-                  <div className="driver-laser-beam"></div>
-                )}
+            {/* Hero-Number Box Preview (No QR Scanner) */}
+            <div className={`pw2-hero-card ${compartmentUnlocked ? 'is-open' : ''}`}>
+              <div className="pw2-box-tile">
+                <span className="pw2-box-tile-lbl">BOX</span>
+                <span className="pw2-box-tile-num">{chosenBoxNumber}</span>
+              </div>
 
-                <div className="driver-reticle-box">
-                  <div className="reticle-corner corner-tl"></div>
-                  <div className="reticle-corner corner-tr"></div>
-                  <div className="reticle-corner corner-bl"></div>
-                  <div className="reticle-corner corner-br"></div>
-
-                  {!compartmentUnlocked && !isActuatingRelay && (
-                    <div className="reticle-center-badge">
-                      <QrCode size={38} className="reticle-icon-qr" />
-                      <span>BOX #{chosenBoxNumber} QR</span>
-                    </div>
-                  )}
-
-                  {isActuatingRelay && (
-                    <div className="reticle-center-badge relay-pulse">
-                      <div className="relay-spinner"></div>
-                      <span style={{ color: '#38bdf8', fontWeight: 800 }}>Opening Locker Box #{chosenBoxNumber}...</span>
-                    </div>
-                  )}
-
-                  {compartmentUnlocked && (
-                    <div className="reticle-center-badge unlock-success">
-                      <Unlock size={44} className="unlock-pop-icon" />
-                      <span style={{ color: '#34d399', fontWeight: 900 }}>BOX #{chosenBoxNumber} OPENED!</span>
-                    </div>
-                  )}
-                </div>
-
-                <div className="driver-viewport-controls">
-                  <button 
-                    type="button" 
-                    onClick={handleFlashlightToggle}
-                    className={getFlashlightBtnClass()}
-                    title="Toggle Torch"
-                  >
-                    <Flashlight size={16} />
-                  </button>
+              <div className="pw2-hero-info">
+                <h3 className="pw2-locker-name">{stationName}</h3>
+                <div className="pw2-info-line">Customer: <strong>{customerName}</strong></div>
+                <div className="pw2-info-line">Order: <strong>{order.id}</strong></div>
+                <div className={`pw2-state-label ${compartmentUnlocked ? 'open' : isActuatingRelay ? 'opening' : 'locked'}`}>
+                  {isActuatingRelay ? 'Unlocking door...' : compartmentUnlocked ? 'Door Opened' : 'Ready to Open'}
                 </div>
               </div>
             </div>
 
+            {Boolean(openError) && (
+              <div className="pw-error-box">
+                {openError}
+              </div>
+            )}
+
             <div className="delivery-step-actions">
               {!compartmentUnlocked && (
-                <button 
-                  type="button" 
+                <button
+                  type="button"
                   onClick={handlePopLockerBox}
                   disabled={isActuatingRelay}
                   className="delivery-action-btn scan-btn"
                 >
-                  <Camera size={18} />
-                  <span>Pop Unoccupied Box #{chosenBoxNumber}</span>
+                  <span>{isActuatingRelay ? `Opening Box #${chosenBoxNumber}...` : `Open Locker (Box #${chosenBoxNumber})`}</span>
                 </button>
               )}
 
               {compartmentUnlocked && (
                 <div className="unlocked-banner-action">
-                  <button 
-                    type="button" 
+                  <button
+                    type="button"
                     onClick={handleProceedToSwipe}
                     className="delivery-action-btn next-btn"
                   >
-                    <span>Proceed to Swipe Confirmation</span>
-                    <ArrowRight size={18} />
+                    <span>Continue to Confirm</span>
                   </button>
                 </div>
               )}

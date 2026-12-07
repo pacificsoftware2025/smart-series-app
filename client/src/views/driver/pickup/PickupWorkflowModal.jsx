@@ -17,6 +17,7 @@ import {
   Keyboard
 } from 'lucide-react';
 import { SwipeConfirmButton } from '../common/SwipeConfirmButton';
+import { requestRemoteOpenBox } from '../../../services/api';
 import './PickupWorkflowModal.css';
 
 // ==============================================================================
@@ -41,17 +42,17 @@ export function PickupWorkflowModal(props) {
   const [compartmentUnlocked, setCompartmentUnlocked] = useState(false);
   const [scannedBagTag, setScannedBagTag] = useState('');
   const [isActuatingRelay, setIsActuatingRelay] = useState(false);
+  const [openError, setOpenError] = useState('');
   const [inputMethod, setInputMethod] = useState('scan'); // 'scan' | 'manual'
   const [manualTagInput, setManualTagInput] = useState('');
 
-  // Vanilla JS Analogy: useEffect is like an event watcher (e.g. window.addEventListener).
-  // With [isOpen, order] in the dependency array, it re-runs whenever the modal opens or order changes.
   useEffect(function () {
     if (isOpen) {
       setCurrentStep(1);
       setCompartmentUnlocked(false);
       setIsActuatingRelay(false);
       setFlashlightOn(false);
+      setOpenError('');
       setInputMethod('scan');
 
       let tagNumber = '8821';
@@ -81,21 +82,29 @@ export function PickupWorkflowModal(props) {
     targetBox = String(order.lockerNumber).padStart(2, '0');
   }
 
-  let stationName = order.stationName || `Central Mall Hub (${order.station_id || 'CMH-01'})`;
+  let stationName = order.stationName || 'Locker Station';
+  let targetStationId = order.stationId || order.station_id || '';
   let customerName = order.customerName || order.customer_name || 'Customer';
-  let serviceType = order.serviceType || order.service_tier || 'Wash, Dry & Fold';
 
   // ============================================================================
-  // STEP 1 HANDLER: Actuate Locker Solenoid & Scan Box QR
+  // STEP 1 HANDLER: Send Remote Open Command to Locker SDK
   // ============================================================================
-  function handleScanCompartment() {
+  async function handleOpenLocker() {
+    if (isActuatingRelay) return;
+    setOpenError('');
     setIsActuatingRelay(true);
 
-    // Simulate 750ms IoT relay actuation delay
-    setTimeout(function () {
-      setIsActuatingRelay(false);
+    try {
+      if (!targetStationId) {
+        throw new Error('Missing station ID for this locker order.');
+      }
+      await requestRemoteOpenBox(targetStationId, targetBox, order.id);
       setCompartmentUnlocked(true);
-    }, 750);
+    } catch (err) {
+      setOpenError(err.message || 'Unable to send unlock command to locker.');
+    } finally {
+      setIsActuatingRelay(false);
+    }
   }
 
   function handleProceedToBagScan() {
@@ -208,135 +217,67 @@ export function PickupWorkflowModal(props) {
       <div className="pickup-modal-container">
         
         {/* ------------------------------------------------------------- */}
-        {/* MODAL HEADER & PROGRESS STEPPER                               */}
+        {/* MODAL HEADER                                                  */}
         {/* ------------------------------------------------------------- */}
-        <div className="pickup-modal-header">
-          <div className="pickup-header-meta">
-            <span className="pickup-hub-pill">
-              <MapPin size={12} />
-              <span>{stationName}</span>
-            </span>
-            <h3 className="pickup-modal-title">Box #{targetBox} Pickup</h3>
-          </div>
-
-          <button 
-            type="button" 
-            onClick={onClose}
-            className="pickup-close-btn"
-            aria-label="Close"
-          >
-            <X size={18} />
+        <div className="pw2-topbar">
+          <span className="pw2-step-tag">
+            {currentStep <= 3 ? `STEP ${currentStep} OF 3` : 'COMPLETED'}
+          </span>
+          <button type="button" onClick={onClose} className="pw2-close-link">
+            Close
           </button>
         </div>
 
-        {/* 3-Step Progress Dots */}
-        <div className="pickup-stepper-bar">
-          <div className={getStepPillClass(1)}>
-            <span className="step-num">1</span>
-            <span className="step-txt">Open Box</span>
-          </div>
-          <div className={getStepLineClass(2)}></div>
-          <div className={getStepPillClass(2)}>
-            <span className="step-num">2</span>
-            <span className="step-txt">Tag Bag</span>
-          </div>
-          <div className={getStepLineClass(3)}></div>
-          <div className={getStepPillClass(3)}>
-            <span className="step-num">3</span>
-            <span className="step-txt">Swipe Confirm</span>
-          </div>
-        </div>
-
         {/* ------------------------------------------------------------- */}
-        {/* STEP 1: SCAN LOCKER COMPARTMENT QR TO OPEN                    */}
+        {/* STEP 1: OPEN LOCKER COMPARTMENT                               */}
         {/* ------------------------------------------------------------- */}
         {currentStep === 1 && (
-          <div className="pickup-step-content">
-            <div className="step-instruction-card">
-              <h4 className="instruction-heading">Scan Locker Box QR</h4>
-              <p className="instruction-sub">
-                Scan the QR code positioned on <strong>Compartment #{targetBox}</strong> to actuate the solenoid lock and open the door.
-              </p>
-            </div>
+          <div className="pw2-content">
+            <div className={`pw2-hero-card ${compartmentUnlocked ? 'is-open' : ''}`}>
+              <div className="pw2-box-tile">
+                <span className="pw2-box-tile-lbl">BOX</span>
+                <span className="pw2-box-tile-num">{targetBox}</span>
+              </div>
 
-            {/* Camera Viewfinder Viewport */}
-            <div className="driver-viewfinder-viewport">
-              <div className="driver-viewfinder-glass">
-                
-                {/* Laser scan animation line */}
-                {!compartmentUnlocked && !isActuatingRelay && (
-                  <div className="driver-laser-beam"></div>
-                )}
-
-                {/* Viewfinder Target Reticle */}
-                <div className="driver-reticle-box">
-                  <div className="reticle-corner corner-tl"></div>
-                  <div className="reticle-corner corner-tr"></div>
-                  <div className="reticle-corner corner-bl"></div>
-                  <div className="reticle-corner corner-br"></div>
-                  
-                  {!compartmentUnlocked && !isActuatingRelay && (
-                    <div className="reticle-center-badge">
-                      <QrCode size={38} className="reticle-icon-qr" />
-                      <span>BOX #{targetBox} QR</span>
-                    </div>
-                  )}
-
-                  {isActuatingRelay && (
-                    <div className="reticle-center-badge relay-pulse">
-                      <div className="relay-spinner"></div>
-                      <span style={{ color: '#fb923c', fontWeight: 800 }}>Opening Locker Box #{targetBox}...</span>
-                    </div>
-                  )}
-
-                  {compartmentUnlocked && (
-                    <div className="reticle-center-badge unlock-success">
-                      <Unlock size={44} className="unlock-pop-icon" />
-                      <span style={{ color: '#34d399', fontWeight: 900 }}>DOOR POPPED OPEN!</span>
-                    </div>
-                  )}
+              <div className="pw2-hero-info">
+                <h3 className="pw2-locker-name">{stationName}</h3>
+                <div className="pw2-info-line">Customer: <strong>{customerName}</strong></div>
+                <div className="pw2-info-line">Order: <strong>{order.id}</strong></div>
+                <div className={`pw2-state-label ${compartmentUnlocked ? 'open' : isActuatingRelay ? 'opening' : 'locked'}`}>
+                  {isActuatingRelay ? 'Unlocking door...' : compartmentUnlocked ? 'Door Opened' : 'Locked'}
                 </div>
-
-                {/* Flashlight Tool Button */}
-                <div className="driver-viewport-controls">
-                  <button 
-                    type="button" 
-                    onClick={handleFlashlightToggle}
-                    className={getFlashlightBtnClass()}
-                    title="Toggle Torch"
-                  >
-                    <Flashlight size={16} />
-                  </button>
-                </div>
-
               </div>
             </div>
 
-            {/* Step 1 Actions */}
-            <div className="pickup-step-actions">
-              {!compartmentUnlocked && (
-                <button 
-                  type="button" 
-                  onClick={handleScanCompartment}
-                  disabled={isActuatingRelay}
-                  className="driver-action-btn scan-btn"
-                >
-                  <Camera size={18} />
-                  <span>Scan Compartment #{targetBox} QR</span>
-                </button>
-              )}
+            {Boolean(openError) && (
+              <div className="pw-error-box">
+                {openError}
+              </div>
+            )}
 
-              {compartmentUnlocked && (
-                <div className="unlocked-banner-action">
-                  <button 
-                    type="button" 
-                    onClick={handleProceedToBagScan}
-                    className="driver-action-btn next-btn"
-                  >
-                    <span>Proceed to Laundry Bag Tagging</span>
-                    <ArrowRight size={18} />
+            <div className="pw2-footer">
+              {!compartmentUnlocked ? (
+                <>
+                  <button type="button" onClick={onClose} className="pw2-btn-secondary">
+                    Cancel
                   </button>
-                </div>
+                  <button
+                    type="button"
+                    onClick={handleOpenLocker}
+                    disabled={isActuatingRelay}
+                    className="pw2-btn-primary"
+                  >
+                    {isActuatingRelay ? 'Opening...' : 'Open Locker'}
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleProceedToBagScan}
+                  className="pw2-btn-success"
+                >
+                  Continue to Tag Bag
+                </button>
               )}
             </div>
           </div>
@@ -501,10 +442,6 @@ export function PickupWorkflowModal(props) {
               <div className="manifest-row">
                 <span className="manifest-key">Order ID</span>
                 <span className="manifest-val highlight-order">{order.id}</span>
-              </div>
-              <div className="manifest-row">
-                <span className="manifest-key">Service Tier</span>
-                <span className="manifest-val">{serviceType}</span>
               </div>
               <div className="manifest-row">
                 <span className="manifest-key">Source Locker</span>

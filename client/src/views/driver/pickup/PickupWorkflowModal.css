@@ -64,7 +64,7 @@
   background-color: #fff7ed;
   border: 1px solid #fed7aa;
   padding: 0.15rem 0.5rem;
-  border-radius: 9999px;
+  border-radius: 4px;
   align-self: flex-start;
 }
 
@@ -78,7 +78,7 @@
 .pickup-close-btn {
   width: 34px;
   height: 34px;
-  border-radius: 10px;
+  border-radius: 4px;
   border: 1px solid #e2e8f0;
   background-color: #f8fafc;
   color: #64748b;
@@ -101,7 +101,7 @@
   justify-content: space-between;
   background-color: #f8fafc;
   border: 1px solid #e2e8f0;
-  border-radius: 14px;
+  border-radius: 6px;
   padding: 0.5rem 0.75rem;
   gap: 0.5rem;
 }
@@ -186,7 +186,7 @@
   width: 100%;
   height: 210px;
   background-color: #020617;
-  border-radius: 20px;
+  border-radius: 8px;
   overflow: hidden;
   box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.8);
   border: 1.5px solid #1e293b;
@@ -387,7 +387,7 @@
 .driver-action-btn {
   width: 100%;
   padding: 0.875rem 1rem;
-  border-radius: 14px;
+  border-radius: 6px;
   border: none;
   font-size: 0.9375rem;
   font-weight: 700;
@@ -440,14 +440,14 @@
   font-size: 0.8125rem;
   font-weight: 800;
   padding: 0.5rem;
-  border-radius: 10px;
+  border-radius: 4px;
 }
 
 /* Option Tabs: Scan Barcode vs Manual Input */
 .bag-scan-option-pills {
   display: flex;
   background-color: #f1f5f9;
-  border-radius: 12px;
+  border-radius: 6px;
   padding: 4px;
   gap: 4px;
   border: 1px solid #e2e8f0;
@@ -461,7 +461,7 @@
   gap: 6px;
   padding: 0.55rem 0.75rem;
   border: none;
-  border-radius: 9px;
+  border-radius: 4px;
   background-color: transparent;
   color: #64748b;
   font-size: 0.8125rem;
@@ -485,7 +485,7 @@
 .manual-barcode-input-card {
   background-color: #f8fafc;
   border: 1.5px solid #fed7aa;
-  border-radius: 16px;
+  border-radius: 6px;
   padding: 1rem;
   display: flex;
   flex-direction: column;
@@ -545,7 +545,7 @@
   padding: 0.65rem 2.25rem 0.65rem 2.5rem;
   background-color: #ffffff;
   border: 1.5px solid #cbd5e1;
-  border-radius: 10px;
+  border-radius: 4px;
   font-family: monospace;
   font-size: 0.9375rem;
   font-weight: 800;
@@ -593,7 +593,7 @@
 .bag-association-card {
   background-color: #f8fafc;
   border: 1.5px solid #e2e8f0;
-  border-radius: 14px;
+  border-radius: 6px;
   padding: 0.85rem;
   display: flex;
   flex-direction: column;
@@ -616,7 +616,7 @@
   align-items: center;
   justify-content: space-between;
   background-color: #ffffff;
-  border-radius: 10px;
+  border-radius: 4px;
   padding: 0.65rem 0.85rem;
   border: 1px solid #e2e8f0;
 }
@@ -654,7 +654,7 @@
 .pickup-summary-manifest {
   background-color: #f8fafc;
   border: 1px solid #e2e8f0;
-  border-radius: 14px;
+  border-radius: 6px;
   padding: 0.85rem 1rem;
   display: flex;
   flex-direction: column;
@@ -746,6 +746,526 @@
   background-color: #f0f9ff;
   border: 1px solid #bae6fd;
   padding: 0.4rem 0.75rem;
-  border-radius: 9999px;
+  border-radius: 4px;
   margin: 0.5rem 0 1rem 0;
+}
+
+/* Clean Step 1 Open Locker Card (replaces dark QR viewfinder) */
+.locker-open-card {
+  background-color: #f8fafc;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  transition: all 0.2s ease;
+}
+
+.locker-open-card.is-unlocked {
+  background-color: #f0fdf4;
+  border-color: #86efac;
+}
+
+.locker-open-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.locker-status-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.locker-status-icon.locked {
+  background-color: #fff7ed;
+  color: #ea580c;
+  border: 1px solid #fed7aa;
+}
+
+.locker-status-icon.opening {
+  background-color: #fff7ed;
+  color: #ea580c;
+  border: 1px solid #fed7aa;
+}
+
+.locker-status-icon.unlocked {
+  background-color: #dcfce7;
+  color: #16a34a;
+  border: 1px solid #86efac;
+}
+
+.locker-status-pill {
+  font-size: 0.6875rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  padding: 0.3rem 0.65rem;
+  border-radius: 6px;
+}
+
+.locker-status-pill.locked {
+  background-color: #ffffff;
+  color: #475569;
+  border: 1px solid #e2e8f0;
+}
+
+.locker-status-pill.opening {
+  background-color: #fff7ed;
+  color: #ea580c;
+  border: 1px solid #fed7aa;
+}
+
+.locker-status-pill.unlocked {
+  background-color: #dcfce7;
+  color: #15803d;
+  border: 1px solid #86efac;
+}
+
+.locker-open-center {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.locker-open-eyebrow {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.locker-open-box-title {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.locker-open-desc {
+  margin: 0.2rem 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: #475569;
+}
+
+.locker-open-meta-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.65rem;
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 4px;
+  padding: 0.75rem 0.9rem;
+}
+
+.locker-open-meta-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.locker-meta-lbl {
+  font-size: 0.65rem;
+  font-weight: 800;
+  color: #94a3b8;
+  letter-spacing: 0.04em;
+}
+
+.locker-meta-val {
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.locker-meta-val.mono {
+  color: #0284c7;
+}
+
+.locker-open-error {
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #dc2626;
+  border-radius: 4px;
+  padding: 0.6rem 0.8rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+/* Redesigned Bottom-Sheet / Flat Slate Pickup Modal */
+.pickup-modal-overlay {
+  align-items: flex-end !important;
+  padding: 0 !important;
+}
+
+.pickup-modal-container {
+  border-radius: 12px 12px 0 0 !important;
+  max-width: 480px !important;
+  padding: 1.25rem 1.25rem 1.5rem !important;
+  gap: 1rem !important;
+}
+
+.pw-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.pw-header-left {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.pw-eyebrow {
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: #ea580c;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.pw-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.pw-close-btn {
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  color: #475569;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.4rem 0.75rem;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.pw-progress-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+}
+
+.pw-progress-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.pw-progress-track {
+  height: 3px;
+  border-radius: 2px;
+  background-color: #e2e8f0;
+}
+
+.pw-progress-track.active {
+  background-color: #ea580c;
+}
+
+.pw-progress-lbl {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #94a3b8;
+}
+
+.pw-progress-lbl.done {
+  color: #475569;
+}
+
+.pw-progress-lbl.current {
+  color: #ea580c;
+  font-weight: 800;
+}
+
+.pw-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.pw-lead {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: #475569;
+}
+
+.pw-spec-table {
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  background-color: #f8fafc;
+  overflow: hidden;
+}
+
+.pw-spec-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.75rem 0.95rem;
+  border-bottom: 1px solid #e2e8f0;
+  background-color: #ffffff;
+}
+
+.pw-spec-row-last {
+  border-bottom: none;
+}
+
+.pw-spec-key {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.pw-spec-val {
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.pw-mono {
+  color: #0284c7;
+}
+
+.pw-status-text {
+  font-size: 0.8rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.pw-status-text.locked {
+  color: #64748b;
+}
+
+.pw-status-text.opening {
+  color: #ea580c;
+}
+
+.pw-status-text.open {
+  color: #16a34a;
+}
+
+.pw-error-box {
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #dc2626;
+  border-radius: 6px;
+  padding: 0.65rem 0.85rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.pw-actions {
+  display: flex;
+  flex-direction: column;
+}
+
+.pw-btn {
+  width: 100%;
+  padding: 0.9rem 1rem;
+  border: none;
+  border-radius: 6px;
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.pw-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.pw-btn-primary {
+  background-color: #ea580c;
+}
+
+.pw-btn-success {
+  background-color: #10b981;
+}
+
+/* Centered Hero-Number Tile Pickup Modal */
+.pickup-modal-overlay {
+  align-items: center !important;
+  padding: 1rem !important;
+}
+
+.pickup-modal-container {
+  border-radius: 8px !important;
+  max-width: 420px !important;
+  padding: 1.25rem !important;
+  gap: 1rem !important;
+}
+
+.pw2-topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.pw2-step-tag {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #64748b;
+}
+
+.pw2-close-link {
+  background: none;
+  border: none;
+  color: #64748b;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0.2rem 0.4rem;
+}
+
+.pw2-content {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.pw2-hero-card {
+  display: flex;
+  gap: 1rem;
+  padding: 1rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  background-color: #f8fafc;
+  align-items: center;
+}
+
+.pw2-hero-card.is-open {
+  background-color: #f0fdf4;
+  border-color: #86efac;
+}
+
+.pw2-box-tile {
+  width: 82px;
+  height: 88px;
+  border-radius: 6px;
+  background-color: #0f172a;
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.pw2-hero-card.is-open .pw2-box-tile {
+  background-color: #16a34a;
+}
+
+.pw2-box-tile-lbl {
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #94a3b8;
+}
+
+.pw2-hero-card.is-open .pw2-box-tile-lbl {
+  color: #dcfce7;
+}
+
+.pw2-box-tile-num {
+  font-size: 2rem;
+  font-weight: 900;
+  line-height: 1.05;
+}
+
+.pw2-hero-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.pw2-locker-name {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.pw2-info-line {
+  font-size: 0.8rem;
+  color: #475569;
+}
+
+.pw2-state-label {
+  margin-top: 0.2rem;
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.pw2-state-label.locked {
+  color: #64748b;
+}
+
+.pw2-state-label.opening {
+  color: #ea580c;
+}
+
+.pw2-state-label.open {
+  color: #16a34a;
+}
+
+.pw2-footer {
+  display: flex;
+  gap: 0.6rem;
+}
+
+.pw2-btn-secondary {
+  flex: 1;
+  padding: 0.85rem;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background-color: #ffffff;
+  color: #334155;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pw2-btn-primary {
+  flex: 2;
+  padding: 0.85rem;
+  border-radius: 6px;
+  border: none;
+  background-color: #ea580c;
+  color: #ffffff;
+  font-size: 0.9rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.pw2-btn-primary:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.pw2-btn-success {
+  width: 100%;
+  padding: 0.85rem;
+  border-radius: 6px;
+  border: none;
+  background-color: #10b981;
+  color: #ffffff;
+  font-size: 0.9rem;
+  font-weight: 800;
+  cursor: pointer;
 }
