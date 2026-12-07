@@ -280,14 +280,7 @@ export function LoginView() {
           {/* Top Brand Logo with Safety Orange Pill */}
           <div className="ref-brand-row">
             <span className="ref-brand-icon-pill"></span>
-            <span className="ref-brand-name">Grab 'n Go Bar</span>
-          </div>
-
-          {/* Large Editorial Headline */}
-          <div className="ref-headline-group">
-            <h1 className="ref-heading-greeting">{getHeadingGreeting()}</h1>
-            <h2 className="ref-heading-title">{getHeadingTitle()}</h2>
-            <p className="ref-subheading">{getSubheadingText()}</p>
+            <span className="ref-brand-name">Laundry Management System</span>
           </div>
 
           {/* ----------------------------------------------------------- */}
@@ -493,6 +486,10 @@ export function LoginView() {
                   </button>
                 </p>
               )}
+            </div>
+
+            <div className="ref-powered-by">
+              Powered by <strong>Grab &apos;n Go Bar</strong>
             </div>
 
           </form>

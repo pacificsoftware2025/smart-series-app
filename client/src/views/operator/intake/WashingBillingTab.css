@@ -362,7 +362,7 @@
 /* 4-Column Customer & Order Strip */
 .wb-meta-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   border: 1px solid #e2e8f0;
   background-color: #f8fafc;
   border-radius: 5px;
@@ -762,4 +762,44 @@
   margin: 0;
   font-size: 0.875rem;
   max-width: 340px;
+}
+
+/* Read-Only Service Package Display Card */
+.wb-pkg-display-box {
+  user-select: none;
+}
+
+.wb-pkg-display-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.65rem 0.8rem;
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 5px;
+}
+
+.wb-pkg-display-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.wb-pkg-display-name {
+  font-size: 0.875rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.wb-pkg-display-meta {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #64748b;
+}
+
+.wb-pkg-display-price {
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: #ea580c;
 }

@@ -45,14 +45,10 @@ export function InWashTab(props) {
 
   // Derived KPI Metrics
   let totalBilledRevenue = 0;
-  let totalWeightKg = 0;
   for (let i = 0; i < inWashOrders.length; i++) {
     const order = inWashOrders[i];
     if (order.amount) {
       totalBilledRevenue += parseFloat(order.amount) || 0;
-    }
-    if (order.weight_kg) {
-      totalWeightKg += parseFloat(order.weight_kg) || 0;
     }
   }
 
@@ -74,16 +70,11 @@ export function InWashTab(props) {
   // Action: Print Garment Care Tag
   function handlePrintTag(order) {
     const boxNum = order.dropoff_box_number || order.compartment_number || '01';
-    let weightStr = 'Pending';
-    if (order.weight_kg) {
-      weightStr = order.weight_kg + ' kg';
-    }
     alert(
       'Care Ticket Printed:\n' +
       'Order: #' + order.id + '\n' +
       'Customer: ' + (order.customer_name || 'Customer') + '\n' +
       'Locker Box: #' + boxNum + '\n' +
-      'Verified Weight: ' + weightStr + '\n' +
       'Service: ' + (order.service_tier || 'Laundry Service') + '\n' +
       'Care: ' + (order.temperature || 'Cold')
     );
@@ -124,7 +115,7 @@ export function InWashTab(props) {
             <span className="iw-count-tag">{inWashOrders.length} Active</span>
           </div>
           <p className="iw-subtitle">
-            Active wash cycles, verified bag weights, and garment care tracking
+            Active wash cycles and garment care tracking
           </p>
         </div>
 
@@ -151,18 +142,12 @@ export function InWashTab(props) {
         </div>
       </div>
 
-      {/* 2. BORDERED 4-CELL KPI STRIP (NO SYMBOLS) */}
+      {/* 2. BORDERED 3-CELL KPI STRIP (NO SYMBOLS) */}
       <div className="iw-kpi-strip">
         <div className="iw-kpi-cell">
           <span className="iw-kpi-label">BATCHES IN WASH</span>
           <span className="iw-kpi-value">{inWashOrders.length}</span>
           <span className="iw-kpi-sub">Active loads</span>
-        </div>
-
-        <div className="iw-kpi-cell">
-          <span className="iw-kpi-label">TOTAL WEIGHT</span>
-          <span className="iw-kpi-value">{totalWeightKg.toFixed(1)} kg</span>
-          <span className="iw-kpi-sub">Scale-verified laundry</span>
         </div>
 
         <div className="iw-kpi-cell">
@@ -287,10 +272,6 @@ export function InWashTab(props) {
                   <div className="iw-spec-row">
                     <span className="iw-spec-key">Water Temp</span>
                     <span className="iw-spec-val">{temperature}</span>
-                  </div>
-                  <div className="iw-spec-row">
-                    <span className="iw-spec-key">Verified Weight</span>
-                    <span className="iw-spec-val">{weightVal}</span>
                   </div>
                   {addonsSummary !== '' && (
                     <div className="iw-spec-row">

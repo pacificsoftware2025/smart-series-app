@@ -104,7 +104,17 @@ export function LaundryLockerBindingTab(props) {
 
   // Clean up polling intervals on unmount
   useEffect(() => {
-    return () => {
+    const normalizedInputId = stationIdInput.trim().toUpperCase();
+  const isAlreadyBoundStation = Boolean(
+    (inspectedStation &&
+      inspectedStation.stationId === normalizedInputId &&
+      inspectedStation.bindingStatus === 'BOUND_ACTIVE') ||
+      fleetStations.some(
+        (s) => s.id && s.id.toUpperCase() === normalizedInputId && s.binding_status === 'BOUND_ACTIVE'
+      )
+  );
+
+  return () => {
       if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
       if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
     };
@@ -194,6 +204,20 @@ export function LaundryLockerBindingTab(props) {
     const formatError = validateMachineId(cleanId);
     if (formatError) {
       setPairingError(formatError);
+      return;
+    }
+
+    // Prevent sending a pairing request to a station that is already bound and active
+    const existingFleetStation = fleetStations.find(
+      (s) => s.id && s.id.toUpperCase() === cleanId && s.binding_status === 'BOUND_ACTIVE'
+    );
+    if (
+      (inspectedStation &&
+        inspectedStation.stationId === cleanId &&
+        inspectedStation.bindingStatus === 'BOUND_ACTIVE') ||
+      existingFleetStation
+    ) {
+      setPairingError(`Station ${cleanId} is already bound and active. Unbind it first before sending a new pairing request.`);
       return;
     }
 
@@ -321,14 +345,34 @@ export function LaundryLockerBindingTab(props) {
 
   function renderUnbindSubmitLabel() {
     if (isUnbinding) {
-      return (
+      const normalizedInputId = stationIdInput.trim().toUpperCase();
+  const isAlreadyBoundStation = Boolean(
+    (inspectedStation &&
+      inspectedStation.stationId === normalizedInputId &&
+      inspectedStation.bindingStatus === 'BOUND_ACTIVE') ||
+      fleetStations.some(
+        (s) => s.id && s.id.toUpperCase() === normalizedInputId && s.binding_status === 'BOUND_ACTIVE'
+      )
+  );
+
+  return (
         <>
           <Loader2 size={12} className="animate-spin" />
           <span>Unbinding...</span>
         </>
       );
     }
-    return (
+    const normalizedInputId = stationIdInput.trim().toUpperCase();
+  const isAlreadyBoundStation = Boolean(
+    (inspectedStation &&
+      inspectedStation.stationId === normalizedInputId &&
+      inspectedStation.bindingStatus === 'BOUND_ACTIVE') ||
+      fleetStations.some(
+        (s) => s.id && s.id.toUpperCase() === normalizedInputId && s.binding_status === 'BOUND_ACTIVE'
+      )
+  );
+
+  return (
       <>
         <Unlink size={12} />
         <span>Confirm Unbind</span>
@@ -340,12 +384,32 @@ export function LaundryLockerBindingTab(props) {
   const filteredFleet = fleetStations.filter((s) => {
     if (!fleetSearch.trim()) return true;
     const q = fleetSearch.toLowerCase();
-    return (
+    const normalizedInputId = stationIdInput.trim().toUpperCase();
+  const isAlreadyBoundStation = Boolean(
+    (inspectedStation &&
+      inspectedStation.stationId === normalizedInputId &&
+      inspectedStation.bindingStatus === 'BOUND_ACTIVE') ||
+      fleetStations.some(
+        (s) => s.id && s.id.toUpperCase() === normalizedInputId && s.binding_status === 'BOUND_ACTIVE'
+      )
+  );
+
+  return (
       (s.id && s.id.toLowerCase().includes(q)) ||
       (s.name && s.name.toLowerCase().includes(q)) ||
       (s.address && s.address.toLowerCase().includes(q))
     );
   });
+
+  const normalizedInputId = stationIdInput.trim().toUpperCase();
+  const isAlreadyBoundStation = Boolean(
+    (inspectedStation &&
+      inspectedStation.stationId === normalizedInputId &&
+      inspectedStation.bindingStatus === 'BOUND_ACTIVE') ||
+      fleetStations.some(
+        (s) => s.id && s.id.toUpperCase() === normalizedInputId && s.binding_status === 'BOUND_ACTIVE'
+      )
+  );
 
   return (
     <div className="binding-container">
@@ -503,6 +567,18 @@ export function LaundryLockerBindingTab(props) {
                 The physical kiosk did not confirm in time. Please ensure the machine in on-site is online and retry.
               </p>
             </div>
+          ) : isAlreadyBoundStation ? (
+            <div className="binding-pending-banner" style={{ borderColor: '#fde68a', background: '#fffbeb' }}>
+              <div className="binding-pending-top">
+                <AlertTriangle size={16} color="#b45309" />
+                <span className="binding-pending-title">
+                  Station Already Bound
+                </span>
+              </div>
+              <p className="binding-pending-text">
+                {normalizedInputId} is currently bound and active. Unbind it from the Registered Locker Fleet first before sending a new pairing request.
+              </p>
+            </div>
           ) : (
             <button
               type="button"
@@ -604,7 +680,17 @@ export function LaundryLockerBindingTab(props) {
                   compartmentTotal = st.total_compartments;
                 }
 
-                return (
+                const normalizedInputId = stationIdInput.trim().toUpperCase();
+  const isAlreadyBoundStation = Boolean(
+    (inspectedStation &&
+      inspectedStation.stationId === normalizedInputId &&
+      inspectedStation.bindingStatus === 'BOUND_ACTIVE') ||
+      fleetStations.some(
+        (s) => s.id && s.id.toUpperCase() === normalizedInputId && s.binding_status === 'BOUND_ACTIVE'
+      )
+  );
+
+  return (
                   <div key={st.id} className="fleet-station-card">
                     <div className="fleet-station-top">
                       <span className="fleet-station-code">{st.id}</span>

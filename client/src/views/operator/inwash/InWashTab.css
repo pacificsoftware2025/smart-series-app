@@ -95,7 +95,7 @@
 /* 2. BORDERED 4-CELL KPI STRIP */
 .iw-kpi-strip {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   background-color: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 5px;

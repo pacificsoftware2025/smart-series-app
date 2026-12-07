@@ -20,8 +20,8 @@
 /* ------------------------------------------------------------- */
 .operator-left-sidebar {
   width: 260px;
-  background-color: #f1f5f9;
-  border-right: 1px solid #cbd5e1;
+  background-color: #0f172a;
+  border-right: 1px solid #1e293b;
   display: flex;
   flex-direction: column;
   padding: 1.25rem 1rem;
@@ -39,16 +39,16 @@
   gap: 0.65rem;
   padding: 0.5rem;
   border-radius: 5px;
-  border: 1px solid #cbd5e1;
-  background-color: #ffffff;
+  border: 1px solid #334155;
+  background-color: #1e293b;
   margin-bottom: 1rem;
   cursor: pointer;
   transition: all 0.15s ease;
 }
 
 .sidebar-profile-card:hover {
-  background-color: #f8fafc;
-  border-color: #94a3b8;
+  background-color: #334155;
+  border-color: #475569;
 }
 
 .sidebar-avatar-wrap {
@@ -75,7 +75,7 @@
 .sidebar-user-name {
   font-size: 0.8125rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #ffffff;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -83,7 +83,7 @@
 
 .sidebar-user-station {
   font-size: 0.6875rem;
-  color: #64748b;
+  color: #94a3b8;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -100,8 +100,8 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  background-color: #ffffff;
-  border: 1px solid #cbd5e1;
+  background-color: #1e293b;
+  border: 1px solid #334155;
   border-radius: 5px;
   padding: 0.45rem 0.65rem;
   margin-bottom: 1.25rem;
@@ -109,12 +109,12 @@
 }
 
 .sidebar-search-box:focus-within {
-  background-color: #ffffff;
+  background-color: #1e293b;
   border-color: #ea580c;
 }
 
 .sidebar-search-icon {
-  color: #64748b;
+  color: #94a3b8;
   flex-shrink: 0;
 }
 
@@ -122,19 +122,19 @@
   border: none;
   background: transparent;
   font-size: 0.75rem;
-  color: #0f172a;
+  color: #f8fafc;
   width: 100%;
   outline: none;
 }
 
 .sidebar-search-input::placeholder {
-  color: #94a3b8;
+  color: #64748b;
 }
 
 .sidebar-search-shortcut {
   font-size: 0.6875rem;
-  color: #475569;
-  background-color: #e2e8f0;
+  color: #cbd5e1;
+  background-color: #334155;
   padding: 0.05rem 0.35rem;
   border-radius: 5px;
   font-family: monospace;
@@ -157,7 +157,7 @@
   border-radius: 5px;
   border: none;
   background: transparent;
-  color: #334155;
+  color: #cbd5e1;
   font-size: 0.8125rem;
   font-weight: 600;
   text-align: left;
@@ -166,13 +166,13 @@
 }
 
 .sidebar-nav-item:hover {
-  background-color: #e2e8f0;
-  color: #0f172a;
+  background-color: #1e293b;
+  color: #ffffff;
 }
 
 .sidebar-nav-item.active {
-  background-color: #ffffff;
-  color: #ea580c;
+  background-color: #ea580c;
+  color: #ffffff;
   font-weight: 700;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
 }
@@ -213,15 +213,15 @@
   gap: 0.65rem;
   padding: 0.45rem 0.75rem;
   font-size: 0.8125rem;
-  color: #475569;
+  color: #94a3b8;
   cursor: pointer;
   border-radius: 5px;
   transition: background-color 0.15s ease;
 }
 
 .sidebar-footer-item:hover {
-  background-color: #e2e8f0;
-  color: #0f172a;
+  background-color: #1e293b;
+  color: #ffffff;
 }
 
 .sidebar-logout-btn {
@@ -230,7 +230,7 @@
   gap: 0.65rem;
   padding: 0.45rem 0.75rem;
   font-size: 0.8125rem;
-  color: #dc2626;
+  color: #f87171;
   background: transparent;
   border: none;
   cursor: pointer;
@@ -241,7 +241,7 @@
 }
 
 .sidebar-logout-btn:hover {
-  background-color: #fef2f2;
+  background-color: rgba(239, 68, 68, 0.14);
 }
 
 /* ------------------------------------------------------------- */

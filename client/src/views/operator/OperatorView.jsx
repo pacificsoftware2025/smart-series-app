@@ -661,50 +661,52 @@ export function OperatorView() {
         </header>
 
         {/* ------------------------------------------------------------- */}
-        {/* TOP METRICS SUMMARY STRIP (Live Database Calculations)        */}
+        {/* TOP METRICS SUMMARY STRIP (Dashboard Tab Only)                */}
         {/* ------------------------------------------------------------- */}
-        <section className="top-metrics-card-strip">
-          
-          <div className="metric-strip-item">
-            <span className="metric-strip-label">Total Revenue</span>
-            <div className="metric-strip-value">
-              ₱{totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </div>
-          </div>
-
-          <div className="metric-strip-item">
-            <span className="metric-strip-label">Active Orders</span>
-            <div className="metric-strip-value">
-              {activeOrdersCount}
-            </div>
-          </div>
-
-          <div className="metric-strip-item">
-            <span className="metric-strip-label">Locker Occupancy</span>
-            {hasBoundStation && (
+        {activeNav === 'dashboard' && (
+          <section className="top-metrics-card-strip">
+            
+            <div className="metric-strip-item">
+              <span className="metric-strip-label">Total Revenue</span>
               <div className="metric-strip-value">
-                {occupiedLockers} of {totalLockers}
+                ₱{totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
-            )}
-            {!hasBoundStation && (
-              <button
-                type="button"
-                onClick={function () { setActiveNav('binding'); }}
-                className="metric-unbound-btn"
-              >
-                No Locker Bound
-              </button>
-            )}
-          </div>
-
-          <div className="metric-strip-item item-last">
-            <span className="metric-strip-label">Completed Orders</span>
-            <div className="metric-strip-value">
-              {completedCount}
             </div>
-          </div>
 
-        </section>
+            <div className="metric-strip-item">
+              <span className="metric-strip-label">Active Orders</span>
+              <div className="metric-strip-value">
+                {activeOrdersCount}
+              </div>
+            </div>
+
+            <div className="metric-strip-item">
+              <span className="metric-strip-label">Locker Occupancy</span>
+              {hasBoundStation && (
+                <div className="metric-strip-value">
+                  {occupiedLockers} of {totalLockers}
+                </div>
+              )}
+              {!hasBoundStation && (
+                <button
+                  type="button"
+                  onClick={function () { setActiveNav('binding'); }}
+                  className="metric-unbound-btn"
+                >
+                  No Locker Bound
+                </button>
+              )}
+            </div>
+
+            <div className="metric-strip-item item-last">
+              <span className="metric-strip-label">Completed Orders</span>
+              <div className="metric-strip-value">
+                {completedCount}
+              </div>
+            </div>
+
+          </section>
+        )}
 
         {/* ------------------------------------------------------------- */}
         {/* CONDITIONAL MAIN CONTENT BASED ON SELECTED SIDEBAR NAVIGATION */}

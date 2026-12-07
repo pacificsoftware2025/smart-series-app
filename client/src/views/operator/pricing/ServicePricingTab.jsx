@@ -40,6 +40,7 @@ export function ServicePricingTab(props) {
 
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [isResetModalOpen, setIsResetModalOpen] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
   const [statusType, setStatusType] = useState('success');
 
@@ -373,16 +374,21 @@ export function ServicePricingTab(props) {
     if (isSaving) {
       return;
     }
-    const confirmed = window.confirm('Clear all services, weight rules, and add-ons?');
-    if (!confirmed) {
-      return;
-    }
+    setIsResetModalOpen(true);
+  }
+
+  function handleConfirmReset() {
     const fresh = getDefaultOperatorPricing();
     setServices(fresh.services);
     setWeightRules(fresh.weightRules);
     setAddons(fresh.addons);
+    setIsResetModalOpen(false);
     setStatusType('success');
     setStatusMessage('Settings cleared. Click Save Changes to apply.');
+  }
+
+  function handleCancelReset() {
+    setIsResetModalOpen(false);
   }
 
   function getStatusToastClass() {
@@ -447,8 +453,43 @@ export function ServicePricingTab(props) {
         <div>
           <h2 className="sp-title">Service &amp; Pricing</h2>
           <p className="sp-subtitle">
-            Set laundry services, weight rules, and add-ons.
+            Set laundry services and add-ons.
           </p>
+        </div>
+      </div>
+
+      {/* 2. FEEDBACK BANNER */}
+      {statusMessage !== '' && (
+        <div className={getStatusToastClass()}>
+          <span>{statusMessage}</span>
+          <button
+            type="button"
+            onClick={function () { setStatusMessage(''); }}
+            className="sp-toast-close"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* 3. UNIFIED TOOLBAR: SUB-TABS (LEFT) + ACTIONS (RIGHT) */}
+      <div className="sp-toolbar">
+        <div className="sp-tabs">
+          <button
+            type="button"
+            onClick={function () { setActivePricingTab('services'); }}
+            className={getTabBtnClass('services')}
+          >
+            Services ({services.length})
+          </button>
+
+          <button
+            type="button"
+            onClick={function () { setActivePricingTab('addons'); }}
+            className={getTabBtnClass('addons')}
+          >
+            Add-ons ({addons.length})
+          </button>
         </div>
 
         <div className="sp-header-actions">
@@ -473,47 +514,6 @@ export function ServicePricingTab(props) {
         </div>
       </div>
 
-      {/* 2. FEEDBACK BANNER */}
-      {statusMessage !== '' && (
-        <div className={getStatusToastClass()}>
-          <span>{statusMessage}</span>
-          <button
-            type="button"
-            onClick={function () { setStatusMessage(''); }}
-            className="sp-toast-close"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
-
-      {/* 3. SUB-TABS */}
-      <div className="sp-tabs">
-        <button
-          type="button"
-          onClick={function () { setActivePricingTab('services'); }}
-          className={getTabBtnClass('services')}
-        >
-          Services ({services.length})
-        </button>
-
-        <button
-          type="button"
-          onClick={function () { setActivePricingTab('weights'); }}
-          className={getTabBtnClass('weights')}
-        >
-          Weight Rules
-        </button>
-
-        <button
-          type="button"
-          onClick={function () { setActivePricingTab('addons'); }}
-          className={getTabBtnClass('addons')}
-        >
-          Add-ons ({addons.length})
-        </button>
-      </div>
-
       {isLoading && (
         <div className="sp-state-box">
           Loading pricing settings...
@@ -528,12 +528,50 @@ export function ServicePricingTab(props) {
               <h3 className="sp-panel-title">Laundry Services</h3>
               <p className="sp-panel-sub">Set service names and prices.</p>
             </div>
-            <span className="sp-count-tag">{activeServicesCount} Active</span>
+          </div>
+
+          <div className="sp-add-bar">
+            <span className="sp-add-label">ADD SERVICE</span>
+            <div className="sp-add-inputs">
+              <input
+                type="text"
+                value={newServiceName}
+                onChange={function (e) { setNewServiceName(e.target.value); }}
+                placeholder="Service name (e.g. Wash & Dry)"
+                className="sp-text-input"
+              />
+              <input
+                type="text"
+                value={newServiceDesc}
+                onChange={function (e) { setNewServiceDesc(e.target.value); }}
+                placeholder="Description"
+                className="sp-text-input"
+              />
+              <div className="sp-price-box">
+                <span className="sp-currency">₱</span>
+                <input
+                  type="number"
+                  step="1"
+                  min="0"
+                  value={newServicePrice}
+                  onChange={function (e) { setNewServicePrice(e.target.value); }}
+                  placeholder="0"
+                  className="sp-num-input"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleAddService}
+                className="sp-add-btn"
+              >
+                Add Service
+              </button>
+            </div>
           </div>
 
           {services.length === 0 && (
             <div className="sp-empty-box">
-              No services added yet. Add a service below.
+              No services added yet. Add a service above.
             </div>
           )}
 
@@ -601,139 +639,6 @@ export function ServicePricingTab(props) {
               })}
             </div>
           )}
-
-          <div className="sp-add-bar">
-            <span className="sp-add-label">ADD SERVICE</span>
-            <div className="sp-add-inputs">
-              <input
-                type="text"
-                value={newServiceName}
-                onChange={function (e) { setNewServiceName(e.target.value); }}
-                placeholder="Service name (e.g. Wash & Dry)"
-                className="sp-text-input"
-              />
-              <input
-                type="text"
-                value={newServiceDesc}
-                onChange={function (e) { setNewServiceDesc(e.target.value); }}
-                placeholder="Description"
-                className="sp-text-input"
-              />
-              <div className="sp-price-box">
-                <span className="sp-currency">₱</span>
-                <input
-                  type="number"
-                  step="1"
-                  min="0"
-                  value={newServicePrice}
-                  onChange={function (e) { setNewServicePrice(e.target.value); }}
-                  placeholder="0"
-                  className="sp-num-input"
-                />
-              </div>
-              <button
-                type="button"
-                onClick={handleAddService}
-                className="sp-add-btn"
-              >
-                Add Service
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 5. WEIGHT RULES TAB */}
-      {!isLoading && activePricingTab === 'weights' && (
-        <div className="sp-panel">
-          <div className="sp-panel-head">
-            <div>
-              <h3 className="sp-panel-title">Weight Rules</h3>
-              <p className="sp-panel-sub">Set minimum weight and compartment limits in kg.</p>
-            </div>
-          </div>
-
-          <div className="sp-weights-grid">
-            <div className="sp-weight-cell">
-              <label className="sp-weight-title">Minimum Billable Weight</label>
-              <span className="sp-weight-sub">Minimum kg per order</span>
-              <div className="sp-price-box">
-                <input
-                  type="number"
-                  step="0.5"
-                  min="0"
-                  value={weightRules.minBillableKg}
-                  onChange={function (e) { handleWeightRuleChange('minBillableKg', e.target.value); }}
-                  className="sp-num-input"
-                />
-                <span className="sp-unit">kg</span>
-              </div>
-            </div>
-
-            <div className="sp-weight-cell">
-              <label className="sp-weight-title">Default Scale Weight</label>
-              <span className="sp-weight-sub">Starting value in Washing &amp; Billing</span>
-              <div className="sp-price-box">
-                <input
-                  type="number"
-                  step="0.5"
-                  min="0"
-                  value={weightRules.defaultScaleKg}
-                  onChange={function (e) { handleWeightRuleChange('defaultScaleKg', e.target.value); }}
-                  className="sp-num-input"
-                />
-                <span className="sp-unit">kg</span>
-              </div>
-            </div>
-
-            <div className="sp-weight-cell">
-              <label className="sp-weight-title">Small Compartment Max</label>
-              <span className="sp-weight-sub">Max weight for Small doors</span>
-              <div className="sp-price-box">
-                <input
-                  type="number"
-                  step="0.5"
-                  min="0"
-                  value={weightRules.smallMaxKg}
-                  onChange={function (e) { handleWeightRuleChange('smallMaxKg', e.target.value); }}
-                  className="sp-num-input"
-                />
-                <span className="sp-unit">kg</span>
-              </div>
-            </div>
-
-            <div className="sp-weight-cell">
-              <label className="sp-weight-title">Medium Compartment Max</label>
-              <span className="sp-weight-sub">Max weight for Medium doors</span>
-              <div className="sp-price-box">
-                <input
-                  type="number"
-                  step="0.5"
-                  min="0"
-                  value={weightRules.mediumMaxKg}
-                  onChange={function (e) { handleWeightRuleChange('mediumMaxKg', e.target.value); }}
-                  className="sp-num-input"
-                />
-                <span className="sp-unit">kg</span>
-              </div>
-            </div>
-
-            <div className="sp-weight-cell">
-              <label className="sp-weight-title">Large Compartment Max</label>
-              <span className="sp-weight-sub">Max weight for Large doors</span>
-              <div className="sp-price-box">
-                <input
-                  type="number"
-                  step="0.5"
-                  min="0"
-                  value={weightRules.largeMaxKg}
-                  onChange={function (e) { handleWeightRuleChange('largeMaxKg', e.target.value); }}
-                  className="sp-num-input"
-                />
-                <span className="sp-unit">kg</span>
-              </div>
-            </div>
-          </div>
         </div>
       )}
 
@@ -745,7 +650,6 @@ export function ServicePricingTab(props) {
               <h3 className="sp-panel-title">Add-ons &amp; Charges</h3>
               <p className="sp-panel-sub">Manage detergents, softeners, and extra fees.</p>
             </div>
-            <span className="sp-count-tag">{activeAddonsCount} Active</span>
           </div>
 
           {addons.length === 0 && (
@@ -918,6 +822,34 @@ export function ServicePricingTab(props) {
                 className="sp-add-btn"
               >
                 Add Item
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* RESET CONFIRMATION MODAL */}
+      {isResetModalOpen && (
+        <div className="sp-modal-overlay" onClick={handleCancelReset}>
+          <div className="sp-modal-card" onClick={function (e) { e.stopPropagation(); }}>
+            <h3 className="sp-modal-title">Reset Services &amp; Add-ons?</h3>
+            <p className="sp-modal-desc">
+              This will clear all services and add-ons. Click Save Changes afterward to apply.
+            </p>
+            <div className="sp-modal-actions">
+              <button
+                type="button"
+                onClick={handleCancelReset}
+                className="sp-btn-secondary"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmReset}
+                className="sp-btn-danger"
+              >
+                Confirm Reset
               </button>
             </div>
           </div>

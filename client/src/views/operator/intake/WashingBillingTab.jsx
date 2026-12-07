@@ -315,17 +315,8 @@ export function WashingBillingTab(props) {
     servicePrice = resolveServicePrice(selectedBag.serviceType, pricingConfig.services);
   }
 
-  let minBillableKg = 0;
-  if (pricingConfig && pricingConfig.weightRules && pricingConfig.weightRules.minBillableKg !== undefined) {
-    minBillableKg = Number(pricingConfig.weightRules.minBillableKg) || 0;
-  }
-
   const baseServiceCost = Math.round(servicePrice * 100) / 100;
-
-  let weightCalcSubtitle = 'Scale weight: ' + totalWeight.toFixed(2) + ' kg • Fixed service price';
-  if (minBillableKg > 0 && totalWeight < minBillableKg) {
-    weightCalcSubtitle = 'Scale weight: ' + totalWeight.toFixed(2) + ' kg (Min ' + minBillableKg.toFixed(1) + ' kg) • Fixed service price';
-  }
+  const weightCalcSubtitle = 'Fixed service price';
 
   const activeAddonsList = (pricingConfig.addons || []).filter(function (a) {
     return a.active;
@@ -385,7 +376,7 @@ export function WashingBillingTab(props) {
     setIsProcessing(true);
 
     try {
-      await intakeOrder(selectedBag.orderId, totalWeight, parseFloat(totalAmountDue));
+      await intakeOrder(selectedBag.orderId, 0, parseFloat(totalAmountDue));
 
       const processedOrderId = selectedBag.orderId;
       const processedCustomer = selectedBag.customerName;
@@ -397,19 +388,19 @@ export function WashingBillingTab(props) {
       setBagsList(remainingList);
       if (remainingList.length > 0) {
         setSelectedBag(remainingList[0]);
-        setTotalWeight(Number(remainingList[0].defaultWeight) || 0);
+        setTotalWeight(0);
         setSelectedAddonIds([]);
       } else {
         setSelectedBag(null);
       }
 
       setNotificationMsg(
-        'SMS sent to ' + processedCustomer + ' (' + processedPhone + ') • Verified: ' + totalWeight + ' kg • Total: ₱' + totalAmountDue + ' • Order #' + processedOrderId + ' moved to IN WASH'
+        'SMS sent to ' + processedCustomer + ' (' + processedPhone + ') • Total: ₱' + totalAmountDue + ' • Order #' + processedOrderId + ' moved to IN WASH'
       );
 
       if (onStatusChange) {
         onStatusChange(processedOrderId, 'in_wash', {
-          weightKg: totalWeight,
+          weightKg: 0,
           finalAmountDue: parseFloat(totalAmountDue),
         });
       }
@@ -541,7 +532,7 @@ export function WashingBillingTab(props) {
             <div className="wb-card-header">
               <div>
                 <h3 className="wb-card-title">Washing &amp; Billing</h3>
-                <p className="wb-card-sub">Verify scale weight, apply charges, and start wash cycle</p>
+                <p className="wb-card-sub">Apply charges and start wash cycle</p>
               </div>
 
               <div className="wb-header-actions">
@@ -562,7 +553,7 @@ export function WashingBillingTab(props) {
               </div>
             </div>
 
-            {/* 4-Column Customer & Order Strip */}
+            {/* 3-Column Customer & Order Strip */}
             <div className="wb-meta-grid">
               <div className="wb-meta-cell">
                 <span className="wb-meta-label">CUSTOMER</span>
@@ -575,83 +566,35 @@ export function WashingBillingTab(props) {
                 <span className="wb-meta-sub">{selectedBag.stationName}</span>
               </div>
               <div className="wb-meta-cell">
-                <span className="wb-meta-label">SERVICE PACKAGE</span>
-                <span className="wb-meta-value">{selectedBag.serviceType}</span>
-                <span className="wb-meta-sub">{selectedBag.loadSizeTier} • {selectedBag.temperature}</span>
-              </div>
-              <div className="wb-meta-cell">
                 <span className="wb-meta-label">BAG TAG</span>
                 <span className="wb-meta-value wb-mono">{selectedBag.bagTag}</span>
                 <span className="wb-meta-sub">Special: {selectedBag.specialInstructions}</span>
               </div>
             </div>
 
-            {/* 2-Column Workbench Body: Controls (Left) + Live Invoice (Right) */}
+            {/* 2-Column Workbench Body: Service Package + Add-ons (Left) + Live Invoice (Right) */}
             <div className="wb-body-split">
-              {/* LEFT: Scale Weight & Add-ons */}
+              {/* LEFT: Service Package (Display Only) & Add-ons */}
               <div className="wb-controls-col">
-                <div className="wb-section-box">
+                <div className="wb-section-box wb-pkg-display-box">
                   <div className="wb-section-head">
-                    <span className="wb-section-label">1. SCALE WEIGHT (KG)</span>
-                    <span className="wb-section-hint">Min billable: {minBillableKg.toFixed(1)} kg</span>
+                    <span className="wb-section-label">SERVICE PACKAGE</span>
+                    <span className="wb-section-hint">Customer Selection</span>
                   </div>
-
-                  <div className="wb-scale-row">
-                    <button
-                      type="button"
-                      onClick={function () { handleWeightAdjust(-0.1); }}
-                      className="wb-step-btn"
-                      title="Decrease 0.1 kg"
-                    >
-                      <Minus size={15} />
-                    </button>
-
-                    <div className="wb-scale-input-wrap">
-                      <input
-                        type="number"
-                        step="0.1"
-                        min="0"
-                        max="25"
-                        value={totalWeight}
-                        onChange={handleDirectWeightChange}
-                        className="wb-scale-input"
-                      />
-                      <span className="wb-scale-unit">kg</span>
+                  <div className="wb-pkg-display-row">
+                    <div className="wb-pkg-display-info">
+                      <span className="wb-pkg-display-name">{selectedBag.serviceType}</span>
+                      <span className="wb-pkg-display-meta">
+                        {selectedBag.loadSizeTier} • {selectedBag.temperature}
+                      </span>
                     </div>
-
-                    <button
-                      type="button"
-                      onClick={function () { handleWeightAdjust(0.1); }}
-                      className="wb-step-btn"
-                      title="Increase 0.1 kg"
-                    >
-                      <Plus size={15} />
-                    </button>
-                  </div>
-
-                  <div className="wb-preset-row">
-                    {[3, 5, 7, 10].map(function (presetKg) {
-                      let presetClass = 'wb-preset-btn';
-                      if (Math.abs(totalWeight - presetKg) < 0.05) {
-                        presetClass = 'wb-preset-btn is-active';
-                      }
-                      return (
-                        <button
-                          key={presetKg}
-                          type="button"
-                          onClick={function () { handlePresetWeight(presetKg); }}
-                          className={presetClass}
-                        >
-                          {presetKg} kg
-                        </button>
-                      );
-                    })}
+                    <span className="wb-pkg-display-price">₱{baseServiceCost.toFixed(2)}</span>
                   </div>
                 </div>
 
                 <div className="wb-section-box">
                   <div className="wb-section-head">
-                    <span className="wb-section-label">2. ADD-ONS &amp; SURCHARGES</span>
+                    <span className="wb-section-label">ADD-ONS &amp; SURCHARGES</span>
                     <span className="wb-section-hint">{selectedAddonIds.length} selected</span>
                   </div>
 
@@ -715,7 +658,7 @@ export function WashingBillingTab(props) {
                         <div key={'cust_addon_' + cRowIdx} className="wb-invoice-row is-addon">
                           <div className="wb-line-info">
                             <span className="wb-line-title">{itemQty}x {itemTitle}</span>
-                            <span className="wb-line-sub">Customer kiosk selection • ₱{unitAmt.toFixed(2)} each</span>
+                            <span className="wb-line-sub">Customer Add-on • ₱{unitAmt.toFixed(2)} each</span>
                           </div>
                           <span className="wb-line-amt">₱{lineAmt.toFixed(2)}</span>
                         </div>
@@ -763,8 +706,8 @@ export function WashingBillingTab(props) {
                       className="wb-primary-btn"
                     >
                       <Bell size={16} />
-                      {isProcessing && <span>Notifying Client...</span>}
-                      {!isProcessing && <span>Notify Customer &amp; Start Wash</span>}
+                      {isProcessing && <span>Starting Wash...</span>}
+                      {!isProcessing && <span>Confirm &amp; Start Wash</span>}
                     </button>
 
                     <button
