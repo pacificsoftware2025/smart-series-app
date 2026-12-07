@@ -230,7 +230,7 @@ export function DeliveryWorkflowModal(props) {
 
     try {
       // 1. Post delivery to live backend API (/api/orders/:id/deliver)
-      const targetStation = (order && order.station_id) || 'SLL-31690';
+      const targetStation = (order && (order.stationId || order.station_id)) || 'SLL-31690';
       const res = await deliverCleanOrder(order.id, chosenBoxNumber, targetStation);
       const backendPin = extractPinFromResponse(res);
 

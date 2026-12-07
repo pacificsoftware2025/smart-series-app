@@ -214,7 +214,7 @@ export function OperatorView() {
     if (o.status === 'in_transit') inTransitCount++;
     if (o.status === 'in_wash') inWashCount++;
     if (o.status === 'completed') completedCount++;
-    if (o.status === 'dropped_off' || o.status === 'in_transit') {
+    if (o.status === 'in_transit') {
       pendingBillingCount++;
     }
     if (o.amount) {

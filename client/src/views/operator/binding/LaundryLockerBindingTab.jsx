@@ -338,63 +338,38 @@ export function LaundryLockerBindingTab(props) {
 
   function renderStationStatusBadge(statusValue) {
     if (statusValue === 'BOUND_ACTIVE') {
-      return <span className="binding-badge binding-badge-emerald">BOUND ACTIVE</span>;
+      return (
+        <span className="binding-badge binding-badge-emerald">
+          <span className="binding-badge-dot binding-badge-dot-emerald" />
+          Connected
+        </span>
+      );
     }
-    return <span className="binding-badge binding-badge-amber">UNBOUND</span>;
+    return (
+      <span className="binding-badge binding-badge-amber">
+        <span className="binding-badge-dot binding-badge-dot-amber" />
+        Unbound
+      </span>
+    );
   }
 
   function renderUnbindSubmitLabel() {
     if (isUnbinding) {
-      const normalizedInputId = stationIdInput.trim().toUpperCase();
-  const isAlreadyBoundStation = Boolean(
-    (inspectedStation &&
-      inspectedStation.stationId === normalizedInputId &&
-      inspectedStation.bindingStatus === 'BOUND_ACTIVE') ||
-      fleetStations.some(
-        (s) => s.id && s.id.toUpperCase() === normalizedInputId && s.binding_status === 'BOUND_ACTIVE'
-      )
-  );
-
-  return (
+      return (
         <>
-          <Loader2 size={12} className="animate-spin" />
+          <Loader2 size={13} className="animate-spin" />
           <span>Unbinding...</span>
         </>
       );
     }
-    const normalizedInputId = stationIdInput.trim().toUpperCase();
-  const isAlreadyBoundStation = Boolean(
-    (inspectedStation &&
-      inspectedStation.stationId === normalizedInputId &&
-      inspectedStation.bindingStatus === 'BOUND_ACTIVE') ||
-      fleetStations.some(
-        (s) => s.id && s.id.toUpperCase() === normalizedInputId && s.binding_status === 'BOUND_ACTIVE'
-      )
-  );
-
-  return (
-      <>
-        <Unlink size={12} />
-        <span>Confirm Unbind</span>
-      </>
-    );
+    return <span>Confirm Unbind</span>;
   }
 
   // Filtered fleet list
   const filteredFleet = fleetStations.filter((s) => {
     if (!fleetSearch.trim()) return true;
     const q = fleetSearch.toLowerCase();
-    const normalizedInputId = stationIdInput.trim().toUpperCase();
-  const isAlreadyBoundStation = Boolean(
-    (inspectedStation &&
-      inspectedStation.stationId === normalizedInputId &&
-      inspectedStation.bindingStatus === 'BOUND_ACTIVE') ||
-      fleetStations.some(
-        (s) => s.id && s.id.toUpperCase() === normalizedInputId && s.binding_status === 'BOUND_ACTIVE'
-      )
-  );
-
-  return (
+    return (
       (s.id && s.id.toLowerCase().includes(q)) ||
       (s.name && s.name.toLowerCase().includes(q)) ||
       (s.address && s.address.toLowerCase().includes(q))
@@ -413,356 +388,329 @@ export function LaundryLockerBindingTab(props) {
 
   return (
     <div className="binding-container">
-      
+
       {/* HEADER */}
       <div className="binding-header">
-        <div>
-          <h2 className="binding-header-title">Laundry Locker Binding</h2>
+        <div className="binding-header-left">
+          <h2 className="binding-header-title">Locker Binding</h2>
           <p className="binding-header-sub">
-            Remote IoT Station Provisioning, Hardware Authorization, and Fleet Management
+            Connect new lockers and manage your active locations.
           </p>
         </div>
 
         <button
           type="button"
           onClick={loadFleet}
-          className="binding-btn-secondary"
+          className="binding-btn-refresh"
           disabled={isLoadingFleet}
         >
-          <RefreshCw size={14} className={isLoadingFleet ? 'animate-spin' : ''} />
-          <span>Refresh Fleet</span>
+          {isLoadingFleet && <Loader2 size={13} className="animate-spin" />}
+          <span>{isLoadingFleet ? 'Refreshing...' : 'Refresh'}</span>
         </button>
       </div>
 
-      {/* 2-COLUMN GRID */}
-      <div className="binding-grid">
-        
-        {/* ============================================================= */}
-        {/* COLUMN 1: PAIR & BIND MACHINE WORKBENCH                       */}
-        {/* ============================================================= */}
-        <div className="binding-card">
-          <h3 className="binding-card-title">
-            <Radio size={16} color="#ea580c" />
-            <span>Hardware Terminal Pairing Workbench</span>
-          </h3>
-
-          {/* Machine ID Lookup */}
-          <div className="binding-form-group">
-            <label className="binding-label">Machine / Hardware Locker ID</label>
-            <div className="binding-input-row">
-              <input
-                type="text"
-                value={stationIdInput}
-                onChange={(e) => setStationIdInput(e.target.value.toUpperCase())}
-                placeholder="e.g. SLL-12901 or SLL-61209"
-                className="binding-input"
-              />
-              <button
-                type="button"
-                onClick={handleInspectStation}
-                className="binding-btn-secondary"
-                disabled={isInspecting}
-              >
-                {isInspecting ? (
-                  <>
-                    <Loader2 size={14} className="animate-spin" />
-                    <span>Querying...</span>
-                  </>
-                ) : (
-                  <span>Query Machine</span>
-                )}
-              </button>
-            </div>
-            {inspectError && (
-              <span style={{ fontSize: 11, color: '#dc2626', fontWeight: 600 }}>
-                {inspectError}
-              </span>
-            )}
+      {/* SECTION 1: HORIZONTAL PAIR A NEW LOCKER BAR */}
+      <div className="binding-card">
+        <div className="binding-pair-bar">
+          <div className="binding-pair-intro">
+            <h3 className="binding-card-title">Pair a New Locker</h3>
+            <p className="binding-card-sub">
+              Enter the locker code shown on the kiosk screen, check it, then send a pairing request.
+            </p>
           </div>
 
-          {/* Live Hardware Telemetry Preview Card */}
-          {inspectedStation && (
-            <div className="binding-preview-card">
-              <div className="binding-preview-header">
-                <span className="binding-preview-title">Detected Terminal Specification</span>
-                <span
-                  className={
-                    inspectedStation.bindingStatus === 'BOUND_ACTIVE'
-                      ? 'binding-badge binding-badge-emerald'
-                      : 'binding-badge binding-badge-amber'
-                  }
-                >
-                  {inspectedStation.bindingStatus === 'BOUND_ACTIVE'
-                    ? 'BOUND ACTIVE'
-                    : 'UNPROVISIONED / SETUP REQUIRED'}
-                </span>
-              </div>
+          <div className="binding-pair-controls">
+            <input
+              id="locker-code-input"
+              type="text"
+              value={stationIdInput}
+              onChange={(e) => {
+                setStationIdInput(e.target.value.toUpperCase());
+                setPairingError(null);
+              }}
+              placeholder="Locker code (e.g. SLL-12901)"
+              className="binding-input"
+            />
+            <button
+              type="button"
+              onClick={handleInspectStation}
+              className="binding-btn-secondary"
+              disabled={isInspecting || !stationIdInput.trim()}
+            >
+              {isInspecting ? (
+                <>
+                  <Loader2 size={14} className="animate-spin" />
+                  <span>Checking...</span>
+                </>
+              ) : (
+                <span>Check Locker</span>
+              )}
+            </button>
+            {pairingState !== 'PENDING' && pairingState !== 'SUCCESS' && !isAlreadyBoundStation && (
+              <button
+                type="button"
+                onClick={handleInitiateBinding}
+                className="binding-btn-primary"
+                disabled={isSendingRequest || !stationIdInput.trim()}
+              >
+                {isSendingRequest ? (
+                  <>
+                    <Loader2 size={14} className="animate-spin" />
+                    <span>Sending...</span>
+                  </>
+                ) : (
+                  <span>Send Pairing Request</span>
+                )}
+              </button>
+            )}
+          </div>
+        </div>
 
-              <div className="binding-telemetry-grid">
-                <div className="binding-telemetry-item">
-                  <span className="binding-telemetry-label">Terminal ID</span>
-                  <span className="binding-telemetry-val">{inspectedStation.stationId}</span>
-                </div>
-                <div className="binding-telemetry-item">
-                  <span className="binding-telemetry-label">Capacity Connected</span>
-                  <span className="binding-telemetry-val">{inspectedStation.totalDoors} Doors</span>
-                </div>
-                <div className="binding-telemetry-item">
-                  <span className="binding-telemetry-label">Motherboard Serial</span>
-                  <span className="binding-telemetry-val">{inspectedStation.motherboardPort}</span>
-                </div>
-                <div className="binding-telemetry-item">
-                  <span className="binding-telemetry-label">Kiosk Software</span>
-                  <span className="binding-telemetry-val">{inspectedStation.firmware}</span>
-                </div>
-              </div>
-            </div>
-          )}
+        {inspectError && (
+          <p className="binding-inline-error">{inspectError}</p>
+        )}
 
-          {/* STEP 4: Action Button & Pairing Banner */}
-          {pairingState === 'PENDING' ? (
-            <div className="binding-pending-banner">
-              <div className="binding-pending-top">
-                <Loader2 size={16} className="animate-spin" color="#b45309" />
-                <span className="binding-pending-title">
-                  Pairing Request Transmitted (Code: {pairingCode})
-                </span>
-              </div>
-              <p className="binding-pending-text">
-                Waiting for technician on-site physical confirmation on kiosk touchscreen...
-                (Time remaining: {countdown}s)
-              </p>
+        {pairingError && (
+          <p className="binding-inline-error">{pairingError}</p>
+        )}
+
+        {/* Compact Horizontal Locker Info Strip */}
+        {inspectedStation && (
+          <div className="binding-preview-strip">
+            <div className="binding-preview-strip-item">
+              <span className="binding-telemetry-label">Locker Code</span>
+              <span className="binding-telemetry-val binding-mono">{inspectedStation.stationId}</span>
             </div>
-          ) : pairingState === 'SUCCESS' ? (
-            <div className="binding-success-banner">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <CheckCircle2 size={16} color="#15803d" />
-                <span className="binding-success-title">
-                  Terminal Successfully Bound and Activated
-                </span>
+            <div className="binding-preview-strip-item">
+              <span className="binding-telemetry-label">Name</span>
+              <span className="binding-telemetry-val">{inspectedStation.stationName}</span>
+            </div>
+            <div className="binding-preview-strip-item">
+              <span className="binding-telemetry-label">Location</span>
+              <span className="binding-telemetry-val">{inspectedStation.address}</span>
+            </div>
+            <div className="binding-preview-strip-item">
+              <span className="binding-telemetry-label">Doors</span>
+              <span className="binding-telemetry-val">{inspectedStation.totalDoors} Doors</span>
+            </div>
+            <div className="binding-preview-strip-status">
+              {renderStationStatusBadge(inspectedStation.bindingStatus)}
+            </div>
+          </div>
+        )}
+
+        {/* Pairing State Banners */}
+        {pairingState === 'PENDING' && (
+          <div className="binding-banner binding-banner-pending">
+            <div className="binding-banner-head">
+              <Loader2 size={15} className="animate-spin" />
+              <span>Waiting for Confirmation</span>
+              <span className="binding-code-pill">Code: {pairingCode}</span>
+            </div>
+            <p className="binding-banner-body">
+              Approve the pairing request on the locker screen to finish setup. Expires in <strong>{countdown}s</strong>
+            </p>
+          </div>
+        )}
+
+        {pairingState === 'SUCCESS' && (
+          <div className="binding-banner binding-banner-success">
+            <div className="binding-banner-row">
+              <div>
+                <div className="binding-banner-head">
+                  <span>Locker Connected</span>
+                </div>
+                <p className="binding-banner-body">
+                  Locker {inspectedStation?.stationId} is now connected and ready to use.
+                </p>
               </div>
-              <p className="binding-success-text">
-                Station {inspectedStation?.stationId} has accepted pairing. Configuration saved to cloud database and kiosk storage.
-              </p>
               {onNavigateToMonitoring && (
                 <button
                   type="button"
                   onClick={() => onNavigateToMonitoring(inspectedStation?.stationId)}
                   className="binding-btn-secondary"
-                  style={{ alignSelf: 'flex-start', marginTop: 4 }}
                 >
-                  <span>Go to Locker Monitoring →</span>
+                  <span>View Locker Doors</span>
+                  <ArrowRight size={13} />
                 </button>
               )}
             </div>
-          ) : pairingState === 'EXPIRED' ? (
-            <div className="binding-pending-banner" style={{ borderColor: '#fca5a5', background: '#fef2f2' }}>
-              <div className="binding-pending-top">
-                <AlertTriangle size={16} color="#dc2626" />
-                <span className="binding-pending-title" style={{ color: '#991b1b' }}>
-                  Pairing Request Timed Out (60s)
-                </span>
-              </div>
-              <p className="binding-pending-text" style={{ color: '#b91c1c' }}>
-                The physical kiosk did not confirm in time. Please ensure the machine in on-site is online and retry.
-              </p>
-            </div>
-          ) : isAlreadyBoundStation ? (
-            <div className="binding-pending-banner" style={{ borderColor: '#fde68a', background: '#fffbeb' }}>
-              <div className="binding-pending-top">
-                <AlertTriangle size={16} color="#b45309" />
-                <span className="binding-pending-title">
-                  Station Already Bound
-                </span>
-              </div>
-              <p className="binding-pending-text">
-                {normalizedInputId} is currently bound and active. Unbind it from the Registered Locker Fleet first before sending a new pairing request.
-              </p>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={handleInitiateBinding}
-              className="binding-btn-primary"
-              disabled={isSendingRequest || !stationIdInput.trim()}
-            >
-              {isSendingRequest ? (
-                <>
-                  <Loader2 size={16} className="animate-spin" />
-                  <span>Transmitting Pairing Signal...</span>
-                </>
-              ) : (
-                <>
-                  <Link2 size={16} />
-                  <span>Send Pairing Request to Hardware Terminal</span>
-                </>
-              )}
-            </button>
-          )}
+          </div>
+        )}
 
-          {pairingError && (
-            <span style={{ fontSize: 11, color: '#dc2626', fontWeight: 600 }}>
-              {pairingError}
-            </span>
-          )}
-        </div>
+        {pairingState === 'EXPIRED' && (
+          <div className="binding-banner binding-banner-error">
+            <div className="binding-banner-head">
+              <span>Pairing Timed Out</span>
+            </div>
+            <p className="binding-banner-body">
+              The locker did not confirm within 60 seconds. Make sure the locker is online and try again.
+            </p>
+          </div>
+        )}
 
-        {/* ============================================================= */}
-        {/* COLUMN 2: REGISTERED LOCKER FLEET DIRECTORY                   */}
-        {/* ============================================================= */}
-        <div className="binding-card">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <h3 className="binding-card-title">
-              <Building2 size={16} color="#0f172a" />
-              <span>Registered Locker Fleet</span>
-            </h3>
-            <span className="binding-badge binding-badge-sky">
-              {fleetStations.length} Terminals
+        {pairingState !== 'PENDING' && pairingState !== 'SUCCESS' && isAlreadyBoundStation && (
+          <div className="binding-banner binding-banner-pending">
+            <div className="binding-banner-head">
+              <span>Already Connected</span>
+            </div>
+            <p className="binding-banner-body">
+              {normalizedInputId} is already connected and active. Unbind it from Connected Lockers below if you want to pair it again.
+            </p>
+          </div>
+        )}
+      </div>
+
+      {/* SECTION 2: CONNECTED LOCKERS TABLE */}
+      <div className="binding-card">
+        <div className="binding-fleet-toolbar">
+          <div className="binding-fleet-title-group">
+            <h3 className="binding-card-title">Connected Lockers</h3>
+            <span className="binding-count-pill">
+              {fleetStations.length} {fleetStations.length === 1 ? 'Locker' : 'Lockers'}
             </span>
           </div>
 
-          {/* Search box */}
           <div className="fleet-search-box">
             <Search size={14} className="fleet-search-icon" />
             <input
               type="text"
               value={fleetSearch}
               onChange={(e) => setFleetSearch(e.target.value)}
-              placeholder="Search by code, branch, or city..."
+              placeholder="Search by locker code, name, or branch..."
               className="fleet-search-input"
             />
           </div>
-
-          {/* Unbind Feedback Banners */}
-          {unbindSuccessMsg !== '' && (
-            <div className="binding-success-banner">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <CheckCircle2 size={15} color="#15803d" />
-                <span className="binding-success-title">Locker Unbound</span>
-              </div>
-              <p className="binding-success-text">{unbindSuccessMsg}</p>
-            </div>
-          )}
-
-          {unbindError !== '' && (
-            <div className="binding-pending-banner" style={{ borderColor: '#fecaca', background: '#fef2f2' }}>
-              <div className="binding-pending-top">
-                <AlertTriangle size={15} color="#dc2626" />
-                <span className="binding-pending-title" style={{ color: '#991b1b' }}>
-                  Unbind Failed
-                </span>
-              </div>
-              <p className="binding-pending-text" style={{ color: '#b91c1c' }}>{unbindError}</p>
-            </div>
-          )}
-
-          {/* Stations list */}
-          <div className="fleet-list">
-            {isLoadingFleet && (
-              <div style={{ padding: 24, textAlign: 'center', color: '#64748b', fontSize: 12 }}>
-                Loading fleet terminals...
-              </div>
-            )}
-            {!isLoadingFleet && filteredFleet.length === 0 && (
-              <div style={{ padding: 24, textAlign: 'center', color: '#94a3b8', fontSize: 12 }}>
-                No registered locker terminals found.
-              </div>
-            )}
-            {!isLoadingFleet && filteredFleet.length > 0 && (
-              filteredFleet.map(function (st) {
-                const isConfirmingThis = confirmUnbindId === st.id;
-                let stationDisplayName = 'Unnamed Depot';
-                if (st.name) {
-                  stationDisplayName = st.name;
-                }
-                let compartmentTotal = 16;
-                if (st.total_compartments) {
-                  compartmentTotal = st.total_compartments;
-                }
-
-                const normalizedInputId = stationIdInput.trim().toUpperCase();
-  const isAlreadyBoundStation = Boolean(
-    (inspectedStation &&
-      inspectedStation.stationId === normalizedInputId &&
-      inspectedStation.bindingStatus === 'BOUND_ACTIVE') ||
-      fleetStations.some(
-        (s) => s.id && s.id.toUpperCase() === normalizedInputId && s.binding_status === 'BOUND_ACTIVE'
-      )
-  );
-
-  return (
-                  <div key={st.id} className="fleet-station-card">
-                    <div className="fleet-station-top">
-                      <span className="fleet-station-code">{st.id}</span>
-                      {renderStationStatusBadge(st.binding_status)}
-                    </div>
-
-                    <span className="fleet-station-name">{stationDisplayName}</span>
-
-                    <div className="fleet-station-meta">
-                      <span>{compartmentTotal} Compartments</span>
-                      <div className="fleet-actions-group">
-                        {onNavigateToMonitoring && (
-                          <button
-                            type="button"
-                            onClick={function () { onNavigateToMonitoring(st.id); }}
-                            className="fleet-link-btn"
-                          >
-                            <span>View Doors</span>
-                            <ArrowRight size={12} />
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={function () {
-                            setUnbindError('');
-                            setUnbindSuccessMsg('');
-                            setConfirmUnbindId(st.id);
-                          }}
-                          disabled={isUnbinding}
-                          className="fleet-unbind-btn"
-                        >
-                          <Unlink size={11} />
-                          <span>Unbind Locker</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    {isConfirmingThis && (
-                      <div className="fleet-unbind-confirm-box">
-                        <p className="fleet-unbind-confirm-title">
-                          Unbind Locker {st.id}?
-                        </p>
-                        <p className="fleet-unbind-confirm-desc">
-                          This will detach the locker from your operator account and reset the physical kiosk back to Generate Locker ID setup.
-                        </p>
-                        <div className="fleet-unbind-confirm-actions">
-                          <button
-                            type="button"
-                            onClick={function () { setConfirmUnbindId(null); }}
-                            disabled={isUnbinding}
-                            className="fleet-unbind-cancel-btn"
-                          >
-                            Cancel
-                          </button>
-                          <button
-                            type="button"
-                            onClick={function () { handleConfirmUnbind(st.id); }}
-                            disabled={isUnbinding}
-                            className="fleet-unbind-danger-btn"
-                          >
-                            {renderUnbindSubmitLabel()}
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })
-            )}
-          </div>
         </div>
 
+        {/* Unbind Feedback Banners */}
+        {unbindSuccessMsg !== '' && (
+          <div className="binding-banner binding-banner-success">
+            <div className="binding-banner-head">
+              <span>Locker Unbound</span>
+            </div>
+            <p className="binding-banner-body">{unbindSuccessMsg}</p>
+          </div>
+        )}
+
+        {unbindError !== '' && (
+          <div className="binding-banner binding-banner-error">
+            <div className="binding-banner-head">
+              <span>Unbind Failed</span>
+            </div>
+            <p className="binding-banner-body">{unbindError}</p>
+          </div>
+        )}
+
+        {/* Table */}
+        {isLoadingFleet ? (
+          <div className="fleet-empty-state">
+            <Loader2 size={15} className="animate-spin" />
+            <span>Loading lockers...</span>
+          </div>
+        ) : filteredFleet.length === 0 ? (
+          <div className="fleet-empty-state">
+            <span>No lockers found.</span>
+          </div>
+        ) : (
+          <div className="fleet-table-wrap">
+            <table className="fleet-table">
+              <thead>
+                <tr>
+                  <th>Locker Code</th>
+                  <th>Name</th>
+                  <th>Doors</th>
+                  <th>Status</th>
+                  <th className="fleet-th-actions">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredFleet.map(function (st) {
+                  const isConfirmingThis = confirmUnbindId === st.id;
+                  const stationDisplayName = st.name || 'Unnamed Locker';
+                  const compartmentTotal = st.total_compartments || 16;
+
+                  return (
+                    <React.Fragment key={st.id}>
+                      <tr className="fleet-tr">
+                        <td>
+                          <span className="fleet-station-code">{st.id}</span>
+                        </td>
+                        <td>
+                          <span className="fleet-station-name">{stationDisplayName}</span>
+                        </td>
+                        <td>
+                          <span className="fleet-station-doors">{compartmentTotal} Doors</span>
+                        </td>
+                        <td>{renderStationStatusBadge(st.binding_status)}</td>
+                        <td className="fleet-td-actions">
+                          <div className="fleet-actions-group">
+                            {onNavigateToMonitoring && (
+                              <button
+                                type="button"
+                                onClick={function () { onNavigateToMonitoring(st.id); }}
+                                className="fleet-link-btn"
+                              >
+                                <span>View Doors</span>
+                                <ArrowRight size={12} />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={function () {
+                                setUnbindError('');
+                                setUnbindSuccessMsg('');
+                                setConfirmUnbindId(st.id);
+                              }}
+                              disabled={isUnbinding}
+                              className="fleet-unbind-btn"
+                            >
+                              <span>Unbind</span>
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                      {isConfirmingThis && (
+                        <tr className="fleet-confirm-tr">
+                          <td colSpan={5}>
+                            <div className="fleet-unbind-confirm-box">
+                              <div>
+                                <p className="fleet-unbind-confirm-title">
+                                  Unbind {st.id}?
+                                </p>
+                                <p className="fleet-unbind-confirm-desc">
+                                  This will disconnect the locker from your account and return its screen to setup mode.
+                                </p>
+                              </div>
+                              <div className="fleet-unbind-confirm-actions">
+                                <button
+                                  type="button"
+                                  onClick={function () { setConfirmUnbindId(null); }}
+                                  disabled={isUnbinding}
+                                  className="fleet-unbind-cancel-btn"
+                                >
+                                  Cancel
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={function () { handleConfirmUnbind(st.id); }}
+                                  disabled={isUnbinding}
+                                  className="fleet-unbind-danger-btn"
+                                >
+                                  {renderUnbindSubmitLabel()}
+                                </button>
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
     </div>

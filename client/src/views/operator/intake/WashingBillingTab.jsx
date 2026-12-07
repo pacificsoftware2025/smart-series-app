@@ -178,7 +178,7 @@ export function WashingBillingTab(props) {
       const orders = await fetchOrders(null, operatorId);
       if (Array.isArray(orders)) {
         const relevant = orders.filter(function (o) {
-          return o.status === 'in_transit' || o.status === 'dropped_off';
+          return o.status === 'in_transit';
         });
 
         const mapped = relevant.map(function (ord) {

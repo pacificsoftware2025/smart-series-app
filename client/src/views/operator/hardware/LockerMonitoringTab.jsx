@@ -1,5 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { fetchStationCompartments, updateCompartmentStatus } from '../../../services/api';
+import {
+  fetchStationCompartments,
+  updateCompartmentStatus,
+  requestRemoteOpenBox,
+} from '../../../services/api';
 import './LockerMonitoringTab.css';
 
 // Helper to format timestamps into readable relative times
@@ -192,18 +196,38 @@ export function LockerMonitoringTab({ stationId = '', totalDoors, hasBoundStatio
     occupancyPercent = Math.round((occupiedCount / totalLockers) * 100);
   }
 
-  // Remote Door Unlock Trigger
-  function handleRemoteUnlock(e, boxNumber) {
-    e.stopPropagation();
-    setActuatingBox(boxNumber);
+  // Remote Door Unlock Trigger (queues SDK openBox command on physical kiosk)
+  async function handleRemoteUnlock(e, boxNumber) {
+    if (e && e.stopPropagation) {
+      e.stopPropagation();
+    }
+    if (!stationId || !hasBoundStation || actuatingBox !== null) {
+      return;
+    }
 
-    setTimeout(function () {
+    const normBox = String(boxNumber || '').trim().padStart(2, '0');
+    const targetBox = lockersList.find(function (b) {
+      return b.boxNumber === normBox;
+    });
+
+    // Ensure the requested door dynamically exists on this locker
+    if (!targetBox) {
+      setErrorMsg(`Door #${normBox} does not exist on locker ${stationId}.`);
+      return;
+    }
+
+    setActuatingBox(normBox);
+    setErrorMsg(null);
+
+    try {
+      await requestRemoteOpenBox(stationId, normBox, targetBox.orderId || null);
+
       setDoorOverrides(function (prev) {
-        return Object.assign({}, prev, { [boxNumber]: true });
+        return Object.assign({}, prev, { [normBox]: true });
       });
       setLockersList(function (prev) {
         return prev.map(function (box) {
-          if (box.boxNumber === boxNumber) {
+          if (box.boxNumber === normBox) {
             return Object.assign({}, box, {
               solenoidLocked: false,
               doorClosed: false,
@@ -212,19 +236,34 @@ export function LockerMonitoringTab({ stationId = '', totalDoors, hasBoundStatio
           return box;
         });
       });
+      setSelectedBox(function (prev) {
+        if (prev && prev.boxNumber === normBox) {
+          return Object.assign({}, prev, {
+            solenoidLocked: false,
+            doorClosed: false,
+          });
+        }
+        return prev;
+      });
+    } catch (err) {
+      setErrorMsg(err.message || `Failed to open Door #${normBox}.`);
+    } finally {
       setActuatingBox(null);
-    }, 800);
+    }
   }
 
   // Remote Door Lock Trigger
   function handleRelock(e, boxNumber) {
-    e.stopPropagation();
+    if (e && e.stopPropagation) {
+      e.stopPropagation();
+    }
+    const normBox = String(boxNumber || '').trim().padStart(2, '0');
     setDoorOverrides(function (prev) {
-      return Object.assign({}, prev, { [boxNumber]: false });
+      return Object.assign({}, prev, { [normBox]: false });
     });
     setLockersList(function (prev) {
       return prev.map(function (box) {
-        if (box.boxNumber === boxNumber) {
+        if (box.boxNumber === normBox) {
           return Object.assign({}, box, {
             solenoidLocked: true,
             doorClosed: true,
@@ -232,6 +271,15 @@ export function LockerMonitoringTab({ stationId = '', totalDoors, hasBoundStatio
         }
         return box;
       });
+    });
+    setSelectedBox(function (prev) {
+      if (prev && prev.boxNumber === normBox) {
+        return Object.assign({}, prev, {
+          solenoidLocked: true,
+          doorClosed: true,
+        });
+      }
+      return prev;
     });
   }
 

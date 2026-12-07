@@ -237,7 +237,8 @@ export function DriverView() {
     try {
       // 1. Post delivery to live backend if not already executed by modal
       if (!deliveryData || !deliveryData.deliveredOnServer) {
-        await deliverCleanOrder(order.id, returnBox, 'CMH-01');
+        const targetStation = (order && (order.stationId || order.station_id)) || '';
+        await deliverCleanOrder(order.id, returnBox, targetStation);
       }
 
       // 2. Refresh live queues from cloud database
