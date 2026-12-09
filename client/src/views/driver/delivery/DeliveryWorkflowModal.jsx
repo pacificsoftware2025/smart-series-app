@@ -672,21 +672,8 @@ export function DeliveryWorkflowModal(props) {
                 </div>
                 <span className="pass-status-badge">
                   <span className="live-dot-blue"></span>
-                  <span>Active OTP</span>
+                  <span>Sent to Customer</span>
                 </span>
-              </div>
-
-              <div className="pin-tiles-section">
-                <span className="pin-tiles-lbl">6-DIGIT PICKUP CLAIM PIN</span>
-                <div className="pin-digits-grid">
-                  {pinDigits.map(function (digit, idx) {
-                    return (
-                      <div key={idx} className="pin-digit-tile">
-                        {digit}
-                      </div>
-                    );
-                  })}
-                </div>
               </div>
 
               <div className="pass-manifest-grid">

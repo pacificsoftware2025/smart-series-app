@@ -2,12 +2,33 @@ import { ENV } from '../config/env';
 
 const BASE_URL = ENV.apiBaseUrl;
 
+function getStoredAuthToken() {
+  try {
+    return (
+      localStorage.getItem('sll_operator_token') ||
+      localStorage.getItem('sll_rider_token') ||
+      ''
+    );
+  } catch (err) {
+    return '';
+  }
+}
+
+function apiFetch(url, options = {}) {
+  const token = getStoredAuthToken();
+  const headers = { ...(options.headers || {}) };
+  if (token && !headers.Authorization && !headers.authorization) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  return fetch(url, { ...options, headers });
+}
+
 /**
  * Fetches all 16 live compartments and telemetry for a station.
  */
 export async function fetchStationCompartments(stationId = ENV.stationId) {
   try {
-    const res = await fetch(`${BASE_URL}/stations/${stationId}/compartments`);
+    const res = await apiFetch(`${BASE_URL}/stations/${stationId}/compartments`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const json = await res.json();
     return json.compartments || [];
@@ -24,7 +45,7 @@ export async function fetchStationCompartments(stationId = ENV.stationId) {
 export async function updateCompartmentStatus(stationId, boxNumber, isActive) {
   const normId = encodeURIComponent(String(stationId).trim().toUpperCase());
   const normBox = encodeURIComponent(String(boxNumber).trim().padStart(2, '0'));
-  const res = await fetch(`${BASE_URL}/stations/${normId}/compartments/${normBox}/status`, {
+  const res = await apiFetch(`${BASE_URL}/stations/${normId}/compartments/${normBox}/status`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ isActive: Boolean(isActive) }),
@@ -56,7 +77,7 @@ export async function fetchOrders(statusFilter, operatorId) {
     if (statusFilter) params.append('status', statusFilter);
     if (operatorId) params.append('operatorId', operatorId);
     const qs = params.toString() ? `?${params.toString()}` : '';
-    const res = await fetch(`${BASE_URL}/orders${qs}`);
+    const res = await apiFetch(`${BASE_URL}/orders${qs}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const json = await res.json();
     if (json && json.data) {
@@ -73,7 +94,7 @@ export async function fetchOrders(statusFilter, operatorId) {
  * Driver collects dirty laundry from locker.
  */
 export async function collectOrder(orderId) {
-  const res = await fetch(`${BASE_URL}/orders/${orderId}/collect`, {
+  const res = await apiFetch(`${BASE_URL}/orders/${orderId}/collect`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
   });
@@ -85,7 +106,7 @@ export async function collectOrder(orderId) {
  * Facility operator weighs and calculates bill.
  */
 export async function intakeOrder(orderId, weightKg, amount) {
-  const res = await fetch(`${BASE_URL}/orders/${orderId}/intake`, {
+  const res = await apiFetch(`${BASE_URL}/orders/${orderId}/intake`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ weightKg, amount }),
@@ -99,7 +120,7 @@ export async function intakeOrder(orderId, weightKg, amount) {
  */
 export async function fetchStationAvailability(stationId = ENV.stationId) {
   try {
-    const res = await fetch(`${BASE_URL}/stations/${stationId}/availability`);
+    const res = await apiFetch(`${BASE_URL}/stations/${stationId}/availability`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const json = await res.json();
     return json.availability || [];
@@ -113,7 +134,7 @@ export async function fetchStationAvailability(stationId = ENV.stationId) {
  * Customer drops off laundry bags into a locker compartment.
  */
 export async function createDropoffOrder(data) {
-  const res = await fetch(`${BASE_URL}/orders/dropoff`, {
+  const res = await apiFetch(`${BASE_URL}/orders/dropoff`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
@@ -140,7 +161,7 @@ export async function deliverCleanOrder(orderId, boxNumber, stationId = ENV.stat
   const endpoint = `${BASE_URL}/orders/${encodeURIComponent(orderId)}/deliver`;
 
   try {
-    const res = await fetch(endpoint, {
+    const res = await apiFetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -148,7 +169,7 @@ export async function deliverCleanOrder(orderId, boxNumber, stationId = ENV.stat
 
     if (res.status === 405) {
       // Fallback to PATCH if POST is not accepted by the endpoint
-      const patchRes = await fetch(endpoint, {
+      const patchRes = await apiFetch(endpoint, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -180,7 +201,7 @@ export async function deliverCleanOrder(orderId, boxNumber, stationId = ENV.stat
  * Body: { stationId, stationName, address, branchTag }
  */
 export async function sendPairingRequest(params) {
-  const res = await fetch(`${BASE_URL}/stations/pair-request`, {
+  const res = await apiFetch(`${BASE_URL}/stations/pair-request`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -207,7 +228,7 @@ export async function sendPairingRequest(params) {
  */
 export async function fetchPairingStatus(stationId) {
   const normId = encodeURIComponent(String(stationId).trim().toUpperCase());
-  const res = await fetch(`${BASE_URL}/stations/${normId}/pairing-status`);
+  const res = await apiFetch(`${BASE_URL}/stations/${normId}/pairing-status`);
   if (!res.ok) {
     const errData = await res.json().catch(() => ({}));
     throw new Error(errData.message || `HTTP ${res.status} Failed to fetch pairing status`);
@@ -221,7 +242,7 @@ export async function fetchPairingStatus(stationId) {
  * Body: { stationId, pairingCode }
  */
 export async function confirmPairing(stationId, pairingCode) {
-  const res = await fetch(`${BASE_URL}/stations/pair-confirm`, {
+  const res = await apiFetch(`${BASE_URL}/stations/pair-confirm`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -248,7 +269,7 @@ export async function fetchLockerStations(operatorId) {
     if (operatorId) {
       url = BASE_URL + '/stations?operatorId=' + encodeURIComponent(operatorId);
     }
-    const res = await fetch(url);
+    const res = await apiFetch(url);
     if (!res.ok) {
       throw new Error('HTTP ' + res.status + ' Failed to fetch locker stations');
     }
@@ -273,7 +294,7 @@ export async function unbindLockerStation(stationId, operatorId) {
   const normId = encodeURIComponent(String(stationId).trim().toUpperCase());
   let res;
   try {
-    res = await fetch(BASE_URL + '/stations/' + normId + '/unbind', {
+    res = await apiFetch(BASE_URL + '/stations/' + normId + '/unbind', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -314,7 +335,7 @@ export async function unbindLockerStation(stationId, operatorId) {
 export async function loginOperator(email, password) {
   let res;
   try {
-    res = await fetch(`${BASE_URL}/auth/login`, {
+    res = await apiFetch(`${BASE_URL}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: email, password: password }),
@@ -365,7 +386,7 @@ export async function registerOperator(params) {
 
   let res;
   try {
-    res = await fetch(`${BASE_URL}/auth/register`, {
+    res = await apiFetch(`${BASE_URL}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -423,7 +444,7 @@ export async function fetchCurrentOperatorProfile(tokenOverride) {
   }
 
   try {
-    const res = await fetch(`${BASE_URL}/auth/me`, {
+    const res = await apiFetch(`${BASE_URL}/auth/me`, {
       headers: { Authorization: 'Bearer ' + token },
     });
     if (!res.ok) {
@@ -446,7 +467,7 @@ export async function fetchCurrentOperatorProfile(tokenOverride) {
  */
 export async function fetchAllOperators() {
   try {
-    const res = await fetch(`${BASE_URL}/auth/operators`);
+    const res = await apiFetch(`${BASE_URL}/auth/operators`);
     if (!res.ok) {
       return [];
     }
@@ -479,7 +500,7 @@ export const fetchCurrentOperatorApi = fetchCurrentOperatorProfile;
 export async function loginRider(email, password) {
   let res;
   try {
-    res = await fetch(`${BASE_URL}/auth/rider/login`, {
+    res = await apiFetch(`${BASE_URL}/auth/rider/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: email, password: password }),
@@ -532,7 +553,7 @@ export async function registerRider(params) {
 
   let res;
   try {
-    res = await fetch(`${BASE_URL}/auth/rider/register`, {
+    res = await apiFetch(`${BASE_URL}/auth/rider/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -592,7 +613,7 @@ export async function fetchCurrentRiderProfile(tokenOverride) {
   }
 
   try {
-    const res = await fetch(`${BASE_URL}/auth/rider/me`, {
+    const res = await apiFetch(`${BASE_URL}/auth/rider/me`, {
       headers: { Authorization: 'Bearer ' + token },
     });
     if (!res.ok) {
@@ -649,7 +670,7 @@ export async function fetchOperatorPricing(operatorId) {
     if (operatorId) {
       url = BASE_URL + '/pricing?operatorId=' + encodeURIComponent(operatorId);
     }
-    const res = await fetch(url);
+    const res = await apiFetch(url);
     if (res.ok) {
       const json = await res.json();
       if (json && json.pricing) {
@@ -697,7 +718,7 @@ export async function saveOperatorPricing(operatorId, pricingPayload) {
 
   let res;
   try {
-    res = await fetch(BASE_URL + '/pricing', {
+    res = await apiFetch(BASE_URL + '/pricing', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -758,7 +779,7 @@ export async function fetchOrderById(orderId) {
     return null;
   }
 
-  const res = await fetch(`${BASE_URL}/orders/${encodeURIComponent(orderId)}`);
+  const res = await apiFetch(`${BASE_URL}/orders/${encodeURIComponent(orderId)}`);
   if (res.status === 404) {
     return null;
   }
@@ -789,7 +810,7 @@ export async function fetchOrderById(orderId) {
  * Route: POST /api/orders/:id/ready-for-delivery
  */
 export async function markOrderReadyForDelivery(orderId) {
-  const res = await fetch(`${BASE_URL}/orders/${encodeURIComponent(orderId)}/ready-for-delivery`, {
+  const res = await apiFetch(`${BASE_URL}/orders/${encodeURIComponent(orderId)}/ready-for-delivery`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
   });
@@ -818,7 +839,7 @@ export async function markOrderReadyForDelivery(orderId) {
  */
 export async function requestRemoteOpenBox(stationId, boxNumber, orderId) {
   const normId = encodeURIComponent(String(stationId || '').trim().toUpperCase());
-  const res = await fetch(`${BASE_URL}/stations/${normId}/remote-open`, {
+  const res = await apiFetch(`${BASE_URL}/stations/${normId}/remote-open`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({

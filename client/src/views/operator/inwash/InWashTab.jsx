@@ -231,7 +231,7 @@ export function InWashTab(props) {
             const customerPhone = order.customer_phone || '—';
             const serviceTier = order.service_tier || 'Laundry Service';
             const temperature = order.temperature || 'Cold';
-            const stationCode = order.station_id || '—';
+            const stationLabel = order.station_name || order.stationName || order.station_id || '—';
 
             let addonsSummary = '';
             if (Array.isArray(order.selected_addons) && order.selected_addons.length > 0) {
@@ -263,7 +263,7 @@ export function InWashTab(props) {
                 <div className="iw-specs-table">
                   <div className="iw-spec-row">
                     <span className="iw-spec-key">Origin Locker</span>
-                    <span className="iw-spec-val">Box #{boxNum} ({stationCode})</span>
+                    <span className="iw-spec-val">{stationLabel} (Box #{boxNum})</span>
                   </div>
                   <div className="iw-spec-row">
                     <span className="iw-spec-key">Service</span>
