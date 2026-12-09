@@ -284,16 +284,29 @@ function mapBackendOrderToCard(row) {
     mappedOrderAddons = row.selected_addons;
   }
 
+  let hasSoftenerAddon = false;
+  for (let i = 0; i < mappedOrderAddons.length; i += 1) {
+    const addon = mappedOrderAddons[i];
+    const addonLabel = String(addon.addon_name || addon.label || '').toLowerCase();
+    const addonCategory = String(addon.category || '').toLowerCase();
+    if (addonLabel.indexOf('softener') !== -1 || addonLabel.indexOf('downy') !== -1 || addonCategory.indexOf('softener') !== -1) {
+      hasSoftenerAddon = true;
+      break;
+    }
+  }
+
   return {
     id: row.id,
     customerName: row.customer_name || 'Customer',
     customerPhone: row.customer_phone || '',
     customerEmail: row.customer_email || '',
     stationId: row.station_id || '',
+    stationName: row.station_name || row.station_id || '',
     lockerNumber: boxNum,
     serviceType: row.service_tier || 'Laundry Service',
     loadSize: row.service_size || 'Standard',
     temperature: row.temperature || 'Cold',
+    fabricSoftener: hasSoftenerAddon,
     specialInstructions: row.special_instructions || '',
     status: row.status || 'dropped_off',
     stepNumber: mapStatusToStep(row.status),
@@ -474,14 +487,16 @@ export function ActiveOrderCard(props) {
   }
 
   // Determine price and weight values from verified order data
-  let displayPrice = '337.00';
-  if (activeOrder.priceEstimate) {
+  let displayPrice = 'Pending';
+  if (activeOrder.priceEstimate !== null && activeOrder.priceEstimate !== undefined) {
     displayPrice = formatPrice(activeOrder.priceEstimate);
   }
 
-  let displayWeight = '5.2';
+  let displayWeight = '';
   if (activeOrder.weightKg) {
-    displayWeight = activeOrder.weightKg;
+    displayWeight = activeOrder.weightKg + ' kg';
+  } else {
+    displayWeight = 'Pending Weigh-In';
   }
 
   // Calculate itemized bill breakdown for Step 4 invoice
@@ -535,214 +550,175 @@ export function ActiveOrderCard(props) {
       )}
 
       {/* ------------------------------------------------------------- */}
-      {/* HERO STATUS PASS (Clean, Elevated Consumer Ticket Card)       */}
+      {/* HERO ORDER PASS (Dark Slate + Safety Orange Theme)            */}
       {/* ------------------------------------------------------------- */}
       <div className="order-ticket-card">
-        
-        {/* Header Row: Order ID, Timestamp & Live Pulsing Badge */}
-        <div className="order-ticket-header">
-          <div className="order-reference-group">
-            <span className="order-ticket-id">
-              Order #{activeOrder.id}
-            </span>
-            <span className="order-ticket-time">
-              {activeOrder.createdAt}
-            </span>
+        <div className="order-hero-banner">
+          <div className="order-ticket-header">
+            <span className="order-ticket-id">#{activeOrder.id}</span>
+            <span className="order-ticket-time">{activeOrder.createdAt}</span>
           </div>
 
-          <div className={getStatusBadgeClass(currentStep, isPaid)}>
-            <span className="live-pulse-dot"></span>
-            <span>{getStatusBadgeText(currentStep, isPaid)}</span>
+          <div className="order-ticket-headline-block">
+            <h2 className="order-ticket-title">
+              {getOrderHeadline(currentStep, isPaid)}
+            </h2>
+            <div className="order-ticket-eta">
+              <Clock size={13} className="eta-icon" />
+              <span>Est. Ready: <strong>{activeOrder.estimatedReady}</strong></span>
+            </div>
+          </div>
+
+          <div className="hero-meta-grid">
+            <div className="hero-meta-cell">
+              <span className="hero-meta-label">Customer</span>
+              <span className="hero-meta-val">{activeOrder.customerName || 'Customer'}</span>
+            </div>
+            <div className="hero-meta-cell">
+              <span className="hero-meta-label">Locker</span>
+              <span className="hero-meta-val">{activeOrder.stationName || 'Locker Station'}</span>
+            </div>
+            <div className="hero-meta-cell">
+              <span className="hero-meta-label">Box</span>
+              <span className="hero-meta-val hero-meta-box">#{activeOrder.lockerNumber || '01'}</span>
+            </div>
           </div>
         </div>
 
-        {/* Headline & ETA Banner */}
-        <div className="order-ticket-headline-block">
-          <h2 className="order-ticket-title">
-            {getOrderHeadline(currentStep, isPaid)}
-          </h2>
-          <div className="order-ticket-eta">
-            <Clock size={14} className="eta-icon" />
-            <span>Est. Ready: <strong>{activeOrder.estimatedReady}</strong></span>
-          </div>
-        </div>
-
-        {/* Customer & Station Summary */}
-        {(activeOrder.customerName || activeOrder.stationId) && (
-          <div className="specs-note-callout" style={{ marginTop: 0, marginBottom: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 700, color: '#0f172a', fontSize: '13px' }}>
-              <User size={14} />
-              <span>{activeOrder.customerName || 'Customer'}</span>
-              {activeOrder.customerPhone && (
-                <span style={{ fontWeight: 500, color: '#64748b' }}> • {activeOrder.customerPhone}</span>
-              )}
-            </span>
-            {activeOrder.stationId && (
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px', fontWeight: 600, color: '#64748b' }}>
-                <MapPin size={13} />
-                <span>{activeOrder.stationId}</span>
-              </span>
-            )}
-          </div>
-        )}
-
         {/* ------------------------------------------------------------- */}
-        {/* CONNECTED 4-STEP TIMELINE TRACK                               */}
+        {/* VERTICAL LIVE TRACKING TIMELINE                               */}
         {/* ------------------------------------------------------------- */}
-        <div className="stepper-timeline-wrapper">
-          
-          {/* Bounded Track Container: Spans exactly from Center of Node 1 to Center of Node 4 */}
-          <div className="stepper-track-container">
-            {/* The fill bar lives INSIDE with overflow:hidden so it CANNOT overlap or shoot out */}
-            <div
-              className={getTrackFillClass(currentStep, isPaid)}
-              style={{ width: getTimelineProgressWidth(currentStep) }}
-            ></div>
+        <div className="vtimeline-card">
+          <div className="vtimeline-header">
+            <span className="vtimeline-heading">Order Progress</span>
           </div>
 
-          {/* 4 Node Steps */}
-          <div className="stepper-nodes-row">
-            
+          <div className="vtimeline-list">
             {/* Step 1: Drop Off */}
-            <div className="stepper-node-item">
-              <div className={getStepCircleClass(1, currentStep, isPaid)}>
-                {currentStep > 1 && <CheckCircle2 size={14} />}
-                {currentStep === 1 && '1'}
+            <div className="vtimeline-item">
+              <div className="vtimeline-rail">
+                <div className={getStepCircleClass(1, currentStep, isPaid)}>
+                  {currentStep > 1 && <CheckCircle2 size={14} />}
+                  {currentStep === 1 && <Lock size={13} />}
+                </div>
+                <div className={currentStep > 1 ? 'vtimeline-line line-done' : 'vtimeline-line'} />
               </div>
-              <span className={getStepLabelClass(1, currentStep, isPaid)}>Drop Off</span>
-              <span className="stepper-node-sub">Box #{activeOrder.lockerNumber}</span>
+              <div className="vtimeline-body">
+                <div className="vtimeline-title-row">
+                  <span className={getStepLabelClass(1, currentStep, isPaid)}>Dropped Off in Locker</span>
+                  {currentStep === 1 && <span className="vtimeline-now-pill">Current</span>}
+                </div>
+                <span className="vtimeline-sub">
+                  {currentStep === 1
+                    ? 'Secured in Box #' + (activeOrder.lockerNumber || '01') + '. Waiting for rider pickup.'
+                    : 'Deposited in Box #' + (activeOrder.lockerNumber || '01')}
+                </span>
+              </div>
             </div>
 
             {/* Step 2: Rider Transit */}
-            <div className="stepper-node-item">
-              <div className={getStepCircleClass(2, currentStep, isPaid)}>
-                {currentStep > 2 && <CheckCircle2 size={14} />}
-                {currentStep === 2 && <Truck size={13} />}
-                {currentStep < 2 && <Truck size={13} />}
+            <div className="vtimeline-item">
+              <div className="vtimeline-rail">
+                <div className={getStepCircleClass(2, currentStep, isPaid)}>
+                  {currentStep > 2 && <CheckCircle2 size={14} />}
+                  {currentStep <= 2 && <Truck size={13} />}
+                </div>
+                <div className={currentStep > 2 ? 'vtimeline-line line-done' : 'vtimeline-line'} />
               </div>
-              <span className={getStepLabelClass(2, currentStep, isPaid)}>Transit</span>
-              <span className="stepper-node-sub">Van Route</span>
+              <div className="vtimeline-body">
+                <div className="vtimeline-title-row">
+                  <span className={getStepLabelClass(2, currentStep, isPaid)}>Rider Transit</span>
+                  {currentStep === 2 && <span className="vtimeline-now-pill">Current</span>}
+                </div>
+                <span className="vtimeline-sub">
+                  {currentStep === 2
+                    ? 'Collected from locker and on the way to the washing facility.'
+                    : 'Van collection to washing facility'}
+                </span>
+              </div>
             </div>
 
             {/* Step 3: In Wash */}
-            <div className="stepper-node-item">
-              <div className={getStepCircleClass(3, currentStep, isPaid)}>
-                {currentStep > 3 && <CheckCircle2 size={14} />}
-                {currentStep <= 3 && (
-                  <img 
-                    src={inwashMachineIcon} 
-                    alt="In Wash" 
-                    className="inwash-stepper-icon" 
-                  />
-                )}
+            <div className="vtimeline-item">
+              <div className="vtimeline-rail">
+                <div className={getStepCircleClass(3, currentStep, isPaid)}>
+                  {currentStep > 3 && <CheckCircle2 size={14} />}
+                  {currentStep <= 3 && (
+                    <img
+                      src={inwashMachineIcon}
+                      alt="In Wash"
+                      className="inwash-stepper-icon"
+                    />
+                  )}
+                </div>
+                <div className={currentStep > 3 ? 'vtimeline-line line-done' : 'vtimeline-line'} />
               </div>
-              <span className={getStepLabelClass(3, currentStep, isPaid)}>In Wash</span>
-              <span className="stepper-node-sub">Central Hub</span>
+              <div className="vtimeline-body">
+                <div className="vtimeline-title-row">
+                  <span className={getStepLabelClass(3, currentStep, isPaid)}>Wash &amp; Fold</span>
+                  {currentStep === 3 && <span className="vtimeline-now-pill">Current</span>}
+                </div>
+                <span className="vtimeline-sub">
+                  {currentStep === 3
+                    ? 'Your laundry is being washed, dried, and folded.'
+                    : 'Professional wash, dry & fold care'}
+                </span>
+              </div>
             </div>
 
-            {/* Step 4: Deliver & Pay */}
-            <div className="stepper-node-item">
-              <div className={getStepCircleClass(4, currentStep, isPaid)}>
-                {isPaid && <CheckCircle2 size={14} />}
-                {!isPaid && <Key size={13} />}
+            {/* Step 4: Ready for Pickup */}
+            <div className="vtimeline-item vtimeline-item-last">
+              <div className="vtimeline-rail">
+                <div className={getStepCircleClass(4, currentStep, isPaid)}>
+                  {isPaid && <CheckCircle2 size={14} />}
+                  {!isPaid && <Key size={13} />}
+                </div>
               </div>
-              <span className={getStepLabelClass(4, currentStep, isPaid)}>Ready</span>
-              <span className="stepper-node-sub">Box #{activeOrder.lockerNumber || '01'}</span>
+              <div className="vtimeline-body">
+                <div className="vtimeline-title-row">
+                  <span className={getStepLabelClass(4, currentStep, isPaid)}>Ready for Pickup</span>
+                  {currentStep === 4 && !isPaid && <span className="vtimeline-now-pill">Current</span>}
+                </div>
+                <span className="vtimeline-sub">
+                  {currentStep === 4
+                    ? 'Delivered to Box #' + (activeOrder.lockerNumber || '01') + ' for pickup.'
+                    : 'Returned to locker for claim'}
+                </span>
+              </div>
             </div>
-
           </div>
         </div>
 
         {/* ------------------------------------------------------------- */}
-        {/* IOT STAGE SAFEGUARD & LIVE HARDWARE STATUS CARD               */}
-        {/* Shown during Stages 1, 2, and 3 to reassure customer          */}
-        {/* ------------------------------------------------------------- */}
-        {currentStep === 1 && (
-          <div className="stage-context-box">
-            <div className="stage-context-icon icon-amber">
-              <ShieldCheck size={18} />
-            </div>
-            <div className="stage-context-body">
-              <h4 className="stage-context-title">Locker Box #{activeOrder.lockerNumber} Secured</h4>
-              <p className="stage-context-desc">
-                Your clothes are safely locked inside compartment #{activeOrder.lockerNumber}. Our route driver will collect your laundry bag for the intake route shortly.
-              </p>
-            </div>
-          </div>
-        )}
-
-        {currentStep === 2 && (
-          <div className="stage-context-box">
-            <div className="stage-context-icon icon-blue">
-              <Truck size={18} />
-            </div>
-            <div className="stage-context-body">
-              <h4 className="stage-context-title">Collected by Route Driver</h4>
-              <p className="stage-context-desc">
-                Driver Alex has collected your laundry bag in Van #4 and is en route to Central Laundry Hub for precision weighing and fabric sorting.
-              </p>
-            </div>
-          </div>
-        )}
-
-        {currentStep === 3 && (
-          <div className="stage-context-box">
-            <div className="stage-context-icon icon-purple">
-              <img 
-                src={inwashMachineIcon} 
-                alt="Washing Cycle" 
-                className="inwash-context-icon" 
-              />
-            </div>
-            <div className="stage-context-body">
-              <h4 className="stage-context-title">Washing & Folding Cycle Active</h4>
-              <p className="stage-context-desc">
-                Your garments are currently undergoing wash, dry, and professional folding according to your custom preferences at Central Laundry Hub.
-              </p>
-            </div>
-          </div>
-        )}
-
-        {/* ------------------------------------------------------------- */}
-        {/* ORDER SPECIFICATIONS & PREFERENCES CARD                       */}
-        {/* Rendered only during active intake, transit & wash stages.     */}
-        {/* Hidden in Step 4 (Delivered & Payment Due) to eliminate       */}
-        {/* redundant information above the billing checkout invoice.     */}
+        {/* ORDER SPECIFICATIONS & PREFERENCES GRID                       */}
         {/* ------------------------------------------------------------- */}
         {currentStep < 4 && (
           <div className="order-specs-card">
             <div className="specs-card-header">
               <h4 className="specs-card-title">Order Specifications</h4>
-              <span className="specs-hub-tag">Central Hub</span>
             </div>
 
             <div className="specs-grid-2">
               <div className="spec-item">
-                <span className="spec-label">Service Type:</span>
+                <span className="spec-label">Service</span>
                 <span className="spec-value-strong">{activeOrder.serviceType}</span>
               </div>
               <div className="spec-item">
-                <span className="spec-label">Load Size:</span>
+                <span className="spec-label">Load Size</span>
                 <span className="spec-value-strong">{activeOrder.loadSize}</span>
+              </div>
+              <div className="spec-item">
+                <span className="spec-label">Water Temp</span>
+                <span className="spec-value-strong">{activeOrder.temperature}</span>
+              </div>
+              <div className="spec-item">
+                <span className="spec-label">Weight</span>
+                <span className="spec-value-strong">{displayWeight}</span>
               </div>
             </div>
 
-            {/* Preferences Badges Row */}
-            <div className="specs-badges-row">
-              <span className={getTemperatureBadgeClass(activeOrder.temperature)}>
-                {activeOrder.temperature}
-              </span>
-              <span className={getSoftenerBadgeClass(activeOrder.fabricSoftener)}>
-                {getFabricSoftenerText(activeOrder.fabricSoftener)}
-              </span>
-              <span className="spec-badge-chip est-weight-chip">
-                Est. {displayWeight} kg
-              </span>
-            </div>
-
-            {/* Special Instructions Note (Shown only when present) */}
             {Array.isArray(activeOrder.selectedAddons) && activeOrder.selectedAddons.length > 0 && (
-              <div className="specs-note-callout" style={{ marginBottom: '8px' }}>
+              <div className="specs-note-callout">
                 <span className="notes-label">Add-ons:</span>
                 <span className="notes-content">
                   {activeOrder.selectedAddons.map(function (a) {

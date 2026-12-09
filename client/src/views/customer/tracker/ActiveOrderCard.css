@@ -15,7 +15,7 @@
 /* ------------------------------------------------------------- */
 .empty-tracker-card {
   background-color: #ffffff;
-  border-radius: 24px;
+  border-radius: 10px;
   padding: 2.25rem 1.5rem;
   border: 1px solid var(--slate-200);
   text-align: center;
@@ -30,7 +30,7 @@
 .empty-tracker-icon {
   width: 4rem;
   height: 4rem;
-  border-radius: 20px;
+  border-radius: 10px;
   background-color: var(--brand-orange-light);
   color: var(--brand-orange);
   display: flex;
@@ -62,7 +62,7 @@
   background-color: var(--brand-orange);
   color: #ffffff;
   border: none;
-  border-radius: 14px;
+  border-radius: 8px;
   font-size: 0.8125rem;
   font-weight: 700;
   transition: all 0.15s ease;
@@ -80,7 +80,7 @@
 .dev-simulator-bar {
   background-color: var(--slate-100);
   border: 1px solid var(--slate-200);
-  border-radius: 14px;
+  border-radius: 8px;
   padding: 0.375rem 0.5rem;
   display: flex;
   align-items: center;
@@ -134,13 +134,210 @@
 /* ------------------------------------------------------------- */
 .order-ticket-card {
   background-color: #ffffff;
-  border-radius: 24px;
+  border-radius: 10px;
   padding: 1.25rem;
   border: 1px solid var(--slate-200);
   box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
   display: flex;
   flex-direction: column;
   gap: 1.125rem;
+}
+
+/* ------------------------------------------------------------- */
+/* Dark-Slate Hero Banner & Customer Strip                       */
+/* ------------------------------------------------------------- */
+.order-hero-banner {
+  background-color: var(--slate-900);
+  border-top: 4px solid var(--brand-orange);
+  border-radius: 8px;
+  padding: 1rem 1.125rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.order-hero-banner .order-ticket-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.order-hero-banner .order-ticket-id {
+  background-color: rgba(234, 88, 12, 0.2);
+  color: #fdba74;
+  border: 1px solid rgba(234, 88, 12, 0.45);
+  font-size: 0.75rem;
+  font-weight: 800;
+  padding: 0.22rem 0.6rem;
+  border-radius: 6px;
+  letter-spacing: 0.03em;
+}
+
+.order-hero-banner .order-ticket-time {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--slate-400);
+}
+
+.order-hero-banner .order-ticket-headline-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.order-hero-banner .order-ticket-title {
+  font-size: 1.25rem;
+  font-weight: 900;
+  color: #ffffff;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.order-hero-banner .order-ticket-eta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.75rem;
+  color: var(--slate-300);
+}
+
+.order-hero-banner .order-ticket-eta strong {
+  color: #ffffff;
+}
+
+.order-hero-banner .eta-icon {
+  color: var(--brand-orange);
+}
+
+/* 3-Column Customer / Locker / Box Summary inside Hero */
+.hero-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.hero-meta-cell {
+  background-color: rgba(255, 255, 255, 0.06);
+  border-radius: 6px;
+  padding: 0.45rem 0.55rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.hero-meta-label {
+  font-size: 0.625rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--slate-400);
+}
+
+.hero-meta-val {
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hero-meta-box {
+  color: #fdba74;
+}
+
+/* Vertical Live Tracking Timeline */
+.vtimeline-card {
+  background-color: var(--slate-50);
+  border: 1px solid var(--slate-200);
+  border-radius: 8px;
+  padding: 0.9rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.vtimeline-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.vtimeline-heading {
+  font-size: 0.6875rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--slate-500);
+}
+
+.vtimeline-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.vtimeline-item {
+  display: flex;
+  align-items: stretch;
+  gap: 0.75rem;
+}
+
+.vtimeline-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 28px;
+  flex-shrink: 0;
+}
+
+.vtimeline-line {
+  width: 2px;
+  flex: 1;
+  min-height: 18px;
+  background-color: var(--slate-200);
+  margin: 4px 0;
+}
+
+.vtimeline-line.line-done {
+  background-color: var(--emerald);
+}
+
+.vtimeline-body {
+  flex: 1;
+  padding-bottom: 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.vtimeline-item-last .vtimeline-body {
+  padding-bottom: 0;
+}
+
+.vtimeline-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.vtimeline-now-pill {
+  background-color: var(--brand-orange-light);
+  color: var(--brand-orange);
+  border: 1px solid rgba(234, 88, 12, 0.28);
+  font-size: 0.625rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  padding: 0.1rem 0.4rem;
+  border-radius: 4px;
+}
+
+.vtimeline-sub {
+  font-size: 0.75rem;
+  color: var(--slate-500);
+  line-height: 1.4;
 }
 
 /* Ticket Header Row */
@@ -378,7 +575,7 @@
   align-items: flex-start;
   gap: 0.75rem;
   padding: 0.875rem 1rem;
-  border-radius: 16px;
+  border-radius: 8px;
   background-color: var(--slate-50);
   border: 1px solid var(--slate-200);
 }
@@ -386,7 +583,7 @@
 .stage-context-icon {
   width: 2.25rem;
   height: 2.25rem;
-  border-radius: 12px;
+  border-radius: 6px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -461,7 +658,7 @@
 /* ------------------------------------------------------------- */
 .order-specs-card {
   background-color: var(--slate-50);
-  border-radius: 18px;
+  border-radius: 8px;
   border: 1px solid var(--slate-200);
   padding: 1rem;
   display: flex;
@@ -595,7 +792,7 @@
 /* ------------------------------------------------------------- */
 .checkout-invoice-card {
   background-color: #ffffff;
-  border-radius: 20px;
+  border-radius: 10px;
   border: 1px solid var(--slate-200);
   padding: 1.125rem;
   display: flex;
@@ -632,7 +829,7 @@
 /* Itemized Billing Breakdown Box */
 .invoice-breakdown-box {
   background-color: #f8fafc;
-  border-radius: 14px;
+  border-radius: 8px;
   border: 1px solid var(--slate-200);
   padding: 0.875rem;
   display: flex;
@@ -771,7 +968,7 @@
 
 .pay-method-card {
   padding: 0.625rem 0.5rem;
-  border-radius: 12px;
+  border-radius: 6px;
   border: 1px solid var(--slate-200);
   background-color: var(--slate-50);
   cursor: pointer;
@@ -801,7 +998,7 @@
   background: linear-gradient(135deg, var(--brand-orange), var(--brand-amber));
   border: none;
   color: #ffffff;
-  border-radius: 16px;
+  border-radius: 8px;
   font-size: 0.8125rem;
   font-weight: 800;
   display: flex;
@@ -824,7 +1021,7 @@
 .claim-pickup-pass {
   background: linear-gradient(180deg, #ecfdf5 0%, #ffffff 100%);
   border: 1px solid var(--emerald-200);
-  border-radius: 20px;
+  border-radius: 10px;
   padding: 1.25rem;
   display: flex;
   flex-direction: column;
@@ -874,7 +1071,7 @@
   width: 100%;
   padding: 0.75rem;
   background-color: #ffffff;
-  border-radius: 14px;
+  border-radius: 8px;
   border: 1px solid var(--emerald-200);
 }
 
@@ -921,7 +1118,7 @@
   background: linear-gradient(135deg, var(--emerald-600), #047857);
   border: none;
   color: #ffffff;
-  border-radius: 16px;
+  border-radius: 8px;
   font-size: 0.8125rem;
   font-weight: 800;
   display: flex;

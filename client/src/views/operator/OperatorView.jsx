@@ -54,6 +54,8 @@ function formatStatusLabel(status) {
       return 'In Transit';
     case 'in_wash':
       return 'In Wash';
+    case 'ready_for_delivery':
+      return 'Ready for Delivery';
     case 'ready_for_pickup':
       return 'Ready for Pickup';
     case 'completed':
@@ -217,7 +219,7 @@ export function OperatorView() {
     if (o.status === 'in_transit') {
       pendingBillingCount++;
     }
-    if (o.amount) {
+    if (o.amount && (o.is_paid === true || o.status === 'completed')) {
       totalRevenue += parseFloat(o.amount) || 0;
     }
   }

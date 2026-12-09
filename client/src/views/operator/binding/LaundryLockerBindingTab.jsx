@@ -64,7 +64,7 @@ export function LaundryLockerBindingTab(props) {
   const [isInspecting, setIsInspecting] = useState(false);
   const [inspectError, setInspectError] = useState(null);
 
-  // Pairing transmission state: 'IDLE' | 'PENDING' | 'SUCCESS' | 'EXPIRED'
+  // Pairing transmission state: 'IDLE' | 'PENDING' | 'SUCCESS' | 'EXPIRED' | 'DECLINED'
   const [pairingState, setPairingState] = useState('IDLE');
   const [pairingCode, setPairingCode] = useState(null);
   const [countdown, setCountdown] = useState(60);
@@ -282,6 +282,10 @@ export function LaundryLockerBindingTab(props) {
             if (onFleetChanged) {
               onFleetChanged();
             }
+          } else if (pollRes.bindingStatus === 'DECLINED') {
+            clearInterval(pollIntervalRef.current);
+            clearInterval(countdownIntervalRef.current);
+            setPairingState('DECLINED');
           }
         } catch (pollErr) {
           console.warn('[Binding] Polling error:', pollErr);
@@ -545,6 +549,17 @@ export function LaundryLockerBindingTab(props) {
             </div>
             <p className="binding-banner-body">
               The locker did not confirm within 60 seconds. Make sure the locker is online and try again.
+            </p>
+          </div>
+        )}
+
+        {pairingState === 'DECLINED' && (
+          <div className="binding-banner binding-banner-error">
+            <div className="binding-banner-head">
+              <span>Locker Binding Declined</span>
+            </div>
+            <p className="binding-banner-body">
+              The pairing request was declined on the locker screen. Verify the Locker Code and try again if needed.
             </p>
           </div>
         )}

@@ -58,18 +58,6 @@ export function MobileShell(props) {
       <div className="mobile-device-frame">
         
         {/* ------------------------------------------------------------- */}
-        {/* STATUS BAR (Mobile Clock & Wireless Indicators)               */}
-        {/* ------------------------------------------------------------- */}
-        <div className="mobile-status-bar">
-          <span>9:41</span>
-          <div className="notch-island"></div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <span className="ble-pill">BLE ON</span>
-            <span style={{ fontSize: '10px', color: 'var(--slate-500)', fontWeight: 700 }}>5G</span>
-          </div>
-        </div>
-
-        {/* ------------------------------------------------------------- */}
         {/* HEADER BAR (Only visible if a user is logged in)              */}
         {/* ------------------------------------------------------------- */}
         {user && (
@@ -130,36 +118,6 @@ export function MobileShell(props) {
               >
                 ACTIVE ORDER
               </button>
-            </div>
-          </header>
-        )}
-
-        {/* ------------------------------------------------------------- */}
-        {/* GUEST TRACKING HEADER (Shown when opened via Kiosk QR scan)   */}
-        {/* ------------------------------------------------------------- */}
-        {!user && trackedOrderId && (
-          <header className="app-header">
-            <div className="header-user-row">
-              <div className="user-profile-meta">
-                <div className="user-avatar-circle">
-                  QR
-                </div>
-                <div>
-                  <p className="greeting-text">Live Laundry Tracker</p>
-                  <h2 className="user-display-name">Order #{trackedOrderId}</h2>
-                </div>
-              </div>
-
-              {onExitTracking && (
-                <button
-                  type="button"
-                  onClick={onExitTracking}
-                  className="nav-tab-button"
-                  style={{ flex: 'none', padding: '6px 12px' }}
-                >
-                  Sign In
-                </button>
-              )}
             </div>
           </header>
         )}
