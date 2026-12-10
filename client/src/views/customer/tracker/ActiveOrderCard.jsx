@@ -12,9 +12,9 @@ import './ActiveOrderCard.css';
 // than a clever 1-line expression."
 // ==============================================================================
 
-// Determines the CSS class for each circle in the 4-step progress stepper.
+// Determines the CSS class for each circle in the 5-step progress stepper.
 function getStepCircleClass(stepNumber, activeStep, isPaid) {
-  if (stepNumber === 4 && isPaid) {
+  if (stepNumber === 5 && isPaid) {
     return 'stepper-node-circle circle-completed';
   }
   if (stepNumber < activeStep) {
@@ -28,7 +28,7 @@ function getStepCircleClass(stepNumber, activeStep, isPaid) {
 
 // Determines the CSS class for the step label text.
 function getStepLabelClass(stepNumber, activeStep, isPaid) {
-  if (stepNumber === 4 && isPaid) {
+  if (stepNumber === 5 && isPaid) {
     return 'stepper-node-label label-completed';
   }
   if (stepNumber === activeStep) {
@@ -38,32 +38,6 @@ function getStepLabelClass(stepNumber, activeStep, isPaid) {
     return 'stepper-node-label label-completed';
   }
   return 'stepper-node-label label-pending';
-}
-
-// Calculates the width percentage for the timeline track fill bar.
-// Spans inside the bounded container from Node 1 (0%) to Node 4 (100%).
-function getTimelineProgressWidth(activeStep) {
-  if (activeStep === 1) {
-    return '0%';
-  }
-  if (activeStep === 2) {
-    return '33.33%';
-  }
-  if (activeStep === 3) {
-    return '66.67%';
-  }
-  if (activeStep === 4) {
-    return '100%';
-  }
-  return '0%';
-}
-
-// Determines the track fill CSS class based on payment status.
-function getTrackFillClass(activeStep, isPaid) {
-  if (activeStep === 4 && isPaid) {
-    return 'stepper-track-fill fill-all-completed';
-  }
-  return 'stepper-track-fill';
 }
 
 // Determines the headline title displayed at the top of the order card.
@@ -78,6 +52,9 @@ function getOrderHeadline(activeStep, isPaid) {
     return 'Wash & Dry in Progress';
   }
   if (activeStep === 4) {
+    return 'Out for Locker Delivery';
+  }
+  if (activeStep === 5) {
     if (isPaid) {
       return 'Ready for Collection';
     }
@@ -88,7 +65,7 @@ function getOrderHeadline(activeStep, isPaid) {
 
 // Determines the status badge text at the top right.
 function getStatusBadgeText(activeStep, isPaid) {
-  if (activeStep === 4) {
+  if (activeStep === 5) {
     if (isPaid) {
       return 'Ready';
     }
@@ -99,7 +76,7 @@ function getStatusBadgeText(activeStep, isPaid) {
 
 // Determines the CSS class for the status badge chip.
 function getStatusBadgeClass(activeStep, isPaid) {
-  if (activeStep === 4) {
+  if (activeStep === 5) {
     if (isPaid) {
       return 'live-status-badge badge-ready';
     }
@@ -148,12 +125,12 @@ function getDevStepBtnClass(stepNumber, activeStep) {
   return 'dev-sim-btn';
 }
 
-// Formats a numeric price into a 2-decimal string.
+// Formats a numeric price into a 2-decimal string, or returns null when unavailable.
 function formatPrice(amount) {
-  if (typeof amount === 'number') {
+  if (typeof amount === 'number' && !isNaN(amount)) {
     return amount.toFixed(2);
   }
-  return '337.00';
+  return null;
 }
 
 // Checks if special instructions are provided.
@@ -170,53 +147,55 @@ function hasValidInstructions(notes) {
   return true;
 }
 
-// Computes itemized billing breakdown for Step 4 invoice
+// Computes itemized billing breakdown from real order & add-on data (no invented defaults)
 function getBillBreakdown(order) {
-  let total = 337.00;
-  if (order && order.priceEstimate) {
+  let hasPricing = false;
+  let total = null;
+  if (order && typeof order.priceEstimate === 'number' && !isNaN(order.priceEstimate)) {
     total = order.priceEstimate;
+    hasPricing = true;
   }
 
-  let weight = 5.2;
-  if (order && order.weightKg) {
+  let weight = null;
+  if (order && typeof order.weightKg === 'number' && order.weightKg > 0) {
     weight = order.weightKg;
   }
 
-  let serviceName = 'Wash & Dry';
+  let serviceName = 'Laundry Service';
   if (order && order.serviceType) {
     serviceName = order.serviceType;
   }
 
-  let hasSoftener = false;
-  if (order && order.fabricSoftener) {
-    hasSoftener = true;
+  const addons = (order && Array.isArray(order.selectedAddons)) ? order.selectedAddons : [];
+  let addonsTotal = 0;
+  for (let i = 0; i < addons.length; i += 1) {
+    const lineTotal = parseFloat(addons[i].line_total);
+    if (!isNaN(lineTotal)) {
+      addonsTotal += lineTotal;
+    } else {
+      const unitPrice = parseFloat(addons[i].unit_price || 0);
+      const qty = Number(addons[i].quantity || 1);
+      addonsTotal += unitPrice * qty;
+    }
   }
 
-  let softenerFee = 0.00;
-  if (hasSoftener) {
-    softenerFee = 25.00;
+  let baseServiceCost = null;
+  if (hasPricing) {
+    baseServiceCost = Math.max(0, total - addonsTotal);
   }
-
-  // Base service cost is total minus softener fee
-  let baseServiceCost = total - softenerFee;
-  if (baseServiceCost < 0) {
-    baseServiceCost = total;
-  }
-
-  let ratePerKg = (baseServiceCost / weight).toFixed(2);
 
   return {
+    hasPricing: hasPricing,
     serviceName: serviceName,
     weight: weight,
-    ratePerKg: ratePerKg,
-    baseServiceCost: baseServiceCost.toFixed(2),
-    hasSoftener: hasSoftener,
-    softenerFee: softenerFee.toFixed(2),
-    totalAmount: total.toFixed(2),
+    baseServiceCost: baseServiceCost !== null ? baseServiceCost.toFixed(2) : null,
+    addons: addons,
+    addonsTotal: addonsTotal.toFixed(2),
+    totalAmount: total !== null ? total.toFixed(2) : null,
   };
 }
 
-// Maps backend PostgreSQL order status string to 4-step tracker stage
+// Maps backend PostgreSQL order status string to 5-step tracker stage
 function mapStatusToStep(status) {
   const normalized = String(status || '').toLowerCase();
   if (normalized === 'in_transit' || normalized === 'collected') {
@@ -225,8 +204,11 @@ function mapStatusToStep(status) {
   if (normalized === 'in_wash' || normalized === 'washing' || normalized === 'processing') {
     return 3;
   }
-  if (normalized === 'ready_for_pickup' || normalized === 'ready' || normalized === 'completed') {
+  if (normalized === 'ready_for_delivery') {
     return 4;
+  }
+  if (normalized === 'ready_for_pickup' || normalized === 'ready' || normalized === 'completed') {
+    return 5;
   }
   return 1;
 }
@@ -274,11 +256,6 @@ function mapBackendOrderToCard(row) {
     }
   }
 
-  let estimatedReadyText = 'Today, 5:00 PM';
-  if (row.status === 'ready_for_pickup' || row.status === 'completed') {
-    estimatedReadyText = 'Ready Now';
-  }
-
   let mappedOrderAddons = [];
   if (Array.isArray(row.selected_addons)) {
     mappedOrderAddons = row.selected_addons;
@@ -316,17 +293,16 @@ function mapBackendOrderToCard(row) {
     claimPin: row.claim_pin || '',
     selectedAddons: mappedOrderAddons,
     createdAt: formatOrderTimestamp(row.created_at),
-    estimatedReady: estimatedReadyText,
   };
 }
 
-// Splits a 6-digit claim PIN string into an array of characters
+// Splits a 6-digit claim PIN string into an array of characters, or returns null if unavailable
 function getPinDigitsList(claimPin) {
   const clean = String(claimPin || '').replace(/\D/g, '');
   if (clean.length === 6) {
     return clean.split('');
   }
-  return ['8', '4', '2', '0', '1', '9'];
+  return null;
 }
 
 // ==============================================================================
@@ -538,161 +514,142 @@ export function ActiveOrderCard(props) {
           >
             3. In Wash
           </button>
-            <button
+          <button
             type="button"
             onClick={function () { setCurrentStep(4); setIsPaid(false); }}
             className={getDevStepBtnClass(4, currentStep)}
           >
-            4. Ready
+            4. Delivery
+          </button>
+          <button
+            type="button"
+            onClick={function () { setCurrentStep(5); setIsPaid(false); }}
+            className={getDevStepBtnClass(5, currentStep)}
+          >
+            5. Ready
           </button>
         </div>
       </div>
       )}
 
       {/* ------------------------------------------------------------- */}
-      {/* HERO ORDER PASS (Dark Slate + Safety Orange Theme)            */}
+      {/* BRIGHT HERO ORDER PASS (White + Safety Orange + Emerald)      */}
       {/* ------------------------------------------------------------- */}
       <div className="order-ticket-card">
         <div className="order-hero-banner">
           <div className="order-ticket-header">
-            <span className="order-ticket-id">#{activeOrder.id}</span>
+            <span className="order-ticket-id">Order #{activeOrder.id}</span>
             <span className="order-ticket-time">{activeOrder.createdAt}</span>
           </div>
 
-          <div className="order-ticket-headline-block">
-            <h2 className="order-ticket-title">
-              {getOrderHeadline(currentStep, isPaid)}
-            </h2>
-            <div className="order-ticket-eta">
-              <Clock size={13} className="eta-icon" />
-              <span>Est. Ready: <strong>{activeOrder.estimatedReady}</strong></span>
+          <div className="hero-status-row">
+            <div className="hero-box-badge">
+              <span className="hero-box-lbl">BOX</span>
+              <span className="hero-box-num">{activeOrder.lockerNumber || '01'}</span>
+            </div>
+            <div className="order-ticket-headline-block">
+              <h2 className="order-ticket-title">
+                {getOrderHeadline(currentStep, isPaid)}
+              </h2>
             </div>
           </div>
 
           <div className="hero-meta-grid">
             <div className="hero-meta-cell">
-              <span className="hero-meta-label">Customer</span>
-              <span className="hero-meta-val">{activeOrder.customerName || 'Customer'}</span>
+              <User size={14} className="hero-meta-icon" />
+              <div className="hero-meta-text">
+                <span className="hero-meta-label">Customer</span>
+                <span className="hero-meta-val">{activeOrder.customerName || 'Customer'}</span>
+              </div>
             </div>
             <div className="hero-meta-cell">
-              <span className="hero-meta-label">Locker</span>
-              <span className="hero-meta-val">{activeOrder.stationName || 'Locker Station'}</span>
-            </div>
-            <div className="hero-meta-cell">
-              <span className="hero-meta-label">Box</span>
-              <span className="hero-meta-val hero-meta-box">#{activeOrder.lockerNumber || '01'}</span>
+              <MapPin size={14} className="hero-meta-icon" />
+              <div className="hero-meta-text">
+                <span className="hero-meta-label">Locker</span>
+                <span className="hero-meta-val">{activeOrder.stationName || 'Locker Station'}</span>
+              </div>
             </div>
           </div>
         </div>
 
         {/* ------------------------------------------------------------- */}
-        {/* VERTICAL LIVE TRACKING TIMELINE                               */}
+        {/* COMPACT 5-STEP HORIZONTAL PROGRESS BAR                        */}
         {/* ------------------------------------------------------------- */}
         <div className="vtimeline-card">
           <div className="vtimeline-header">
             <span className="vtimeline-heading">Order Progress</span>
+            <span className="vtimeline-now-pill">Step {currentStep} of 5</span>
           </div>
 
-          <div className="vtimeline-list">
-            {/* Step 1: Drop Off */}
-            <div className="vtimeline-item">
-              <div className="vtimeline-rail">
-                <div className={getStepCircleClass(1, currentStep, isPaid)}>
-                  {currentStep > 1 && <CheckCircle2 size={14} />}
-                  {currentStep === 1 && <Lock size={13} />}
-                </div>
-                <div className={currentStep > 1 ? 'vtimeline-line line-done' : 'vtimeline-line'} />
-              </div>
-              <div className="vtimeline-body">
-                <div className="vtimeline-title-row">
-                  <span className={getStepLabelClass(1, currentStep, isPaid)}>Dropped Off in Locker</span>
-                  {currentStep === 1 && <span className="vtimeline-now-pill">Current</span>}
-                </div>
-                <span className="vtimeline-sub">
-                  {currentStep === 1
-                    ? 'Secured in Box #' + (activeOrder.lockerNumber || '01') + '. Waiting for rider pickup.'
-                    : 'Deposited in Box #' + (activeOrder.lockerNumber || '01')}
-                </span>
-              </div>
+          <div className="htimeline-row">
+            <div className="htimeline-track">
+              <div
+                className="htimeline-track-fill"
+                style={{ width: ((currentStep - 1) * 25) + '%' }}
+              />
             </div>
 
-            {/* Step 2: Rider Transit */}
-            <div className="vtimeline-item">
-              <div className="vtimeline-rail">
-                <div className={getStepCircleClass(2, currentStep, isPaid)}>
-                  {currentStep > 2 && <CheckCircle2 size={14} />}
-                  {currentStep <= 2 && <Truck size={13} />}
-                </div>
-                <div className={currentStep > 2 ? 'vtimeline-line line-done' : 'vtimeline-line'} />
+            <div className="htimeline-step">
+              <div className={getStepCircleClass(1, currentStep, isPaid)}>
+                {currentStep > 1 && <CheckCircle2 size={13} />}
+                {currentStep === 1 && <Lock size={12} />}
               </div>
-              <div className="vtimeline-body">
-                <div className="vtimeline-title-row">
-                  <span className={getStepLabelClass(2, currentStep, isPaid)}>Rider Transit</span>
-                  {currentStep === 2 && <span className="vtimeline-now-pill">Current</span>}
-                </div>
-                <span className="vtimeline-sub">
-                  {currentStep === 2
-                    ? 'Collected from locker and on the way to the washing facility.'
-                    : 'Van collection to washing facility'}
-                </span>
-              </div>
+              <span className={getStepLabelClass(1, currentStep, isPaid)}>Drop Off</span>
             </div>
 
-            {/* Step 3: In Wash */}
-            <div className="vtimeline-item">
-              <div className="vtimeline-rail">
-                <div className={getStepCircleClass(3, currentStep, isPaid)}>
-                  {currentStep > 3 && <CheckCircle2 size={14} />}
-                  {currentStep <= 3 && (
-                    <img
-                      src={inwashMachineIcon}
-                      alt="In Wash"
-                      className="inwash-stepper-icon"
-                    />
-                  )}
-                </div>
-                <div className={currentStep > 3 ? 'vtimeline-line line-done' : 'vtimeline-line'} />
+            <div className="htimeline-step">
+              <div className={getStepCircleClass(2, currentStep, isPaid)}>
+                {currentStep > 2 && <CheckCircle2 size={13} />}
+                {currentStep <= 2 && <Truck size={12} />}
               </div>
-              <div className="vtimeline-body">
-                <div className="vtimeline-title-row">
-                  <span className={getStepLabelClass(3, currentStep, isPaid)}>Wash &amp; Fold</span>
-                  {currentStep === 3 && <span className="vtimeline-now-pill">Current</span>}
-                </div>
-                <span className="vtimeline-sub">
-                  {currentStep === 3
-                    ? 'Your laundry is being washed, dried, and folded.'
-                    : 'Professional wash, dry & fold care'}
-                </span>
-              </div>
+              <span className={getStepLabelClass(2, currentStep, isPaid)}>Transit</span>
             </div>
 
-            {/* Step 4: Ready for Pickup */}
-            <div className="vtimeline-item vtimeline-item-last">
-              <div className="vtimeline-rail">
-                <div className={getStepCircleClass(4, currentStep, isPaid)}>
-                  {isPaid && <CheckCircle2 size={14} />}
-                  {!isPaid && <Key size={13} />}
-                </div>
+            <div className="htimeline-step">
+              <div className={getStepCircleClass(3, currentStep, isPaid)}>
+                {currentStep > 3 && <CheckCircle2 size={13} />}
+                {currentStep <= 3 && (
+                  <img
+                    src={inwashMachineIcon}
+                    alt="In Wash"
+                    className="inwash-stepper-icon"
+                  />
+                )}
               </div>
-              <div className="vtimeline-body">
-                <div className="vtimeline-title-row">
-                  <span className={getStepLabelClass(4, currentStep, isPaid)}>Ready for Pickup</span>
-                  {currentStep === 4 && !isPaid && <span className="vtimeline-now-pill">Current</span>}
-                </div>
-                <span className="vtimeline-sub">
-                  {currentStep === 4
-                    ? 'Delivered to Box #' + (activeOrder.lockerNumber || '01') + ' for pickup.'
-                    : 'Returned to locker for claim'}
-                </span>
+              <span className={getStepLabelClass(3, currentStep, isPaid)}>In Wash</span>
+            </div>
+
+            <div className="htimeline-step">
+              <div className={getStepCircleClass(4, currentStep, isPaid)}>
+                {currentStep > 4 && <CheckCircle2 size={13} />}
+                {currentStep <= 4 && <Truck size={12} />}
               </div>
+              <span className={getStepLabelClass(4, currentStep, isPaid)}>Delivery</span>
+            </div>
+
+            <div className="htimeline-step">
+              <div className={getStepCircleClass(5, currentStep, isPaid)}>
+                {isPaid && <CheckCircle2 size={13} />}
+                {!isPaid && <Key size={12} />}
+              </div>
+              <span className={getStepLabelClass(5, currentStep, isPaid)}>Ready</span>
             </div>
           </div>
+
+          <p className="htimeline-active-note">
+            {currentStep === 1 && 'Secured in Box #' + (activeOrder.lockerNumber || '01') + '. Waiting for rider pickup.'}
+            {currentStep === 2 && 'Collected from locker and on the way to the washing facility.'}
+            {currentStep === 3 && 'Your laundry is being washed, dried, and folded.'}
+            {currentStep === 4 && 'Wash complete. Rider is delivering your clean laundry back to the locker.'}
+            {currentStep === 5 && !isPaid && 'Delivered to Box #' + (activeOrder.lockerNumber || '01') + ' for pickup.'}
+            {currentStep === 5 && isPaid && 'Payment confirmed. Ready to collect from Box #' + (activeOrder.lockerNumber || '01') + '.'}
+          </p>
         </div>
 
         {/* ------------------------------------------------------------- */}
         {/* ORDER SPECIFICATIONS & PREFERENCES GRID                       */}
         {/* ------------------------------------------------------------- */}
-        {currentStep < 4 && (
+        {currentStep < 5 && (
           <div className="order-specs-card">
             <div className="specs-card-header">
               <h4 className="specs-card-title">Order Specifications</h4>
@@ -740,110 +697,92 @@ export function ActiveOrderCard(props) {
         )}
 
         {/* ------------------------------------------------------------- */}
-        {/* STAGE 4: DELIVERY COMPLETE & PAYMENT INVOICE (Before Payment)  */}
+        {/* STAGE 5: READY FOR PICKUP AT LOCKER (Read-Only Summary)       */}
         {/* ------------------------------------------------------------- */}
-        {currentStep === 4 && !isPaid && (
+        {currentStep === 5 && !isPaid && (
           <div className="checkout-invoice-card">
             <div className="invoice-header">
-              <div className="invoice-tag">Locker Delivery Complete</div>
-              <h4 className="invoice-title">Clean Laundry Ready at Box #{activeOrder.lockerNumber || '01'}</h4>
+              <div className="invoice-tag">Ready for Pickup at Locker</div>
+              <h4 className="invoice-title">
+                {activeOrder.stationName || 'Locker Station'} • Box #{activeOrder.lockerNumber || '01'}
+              </h4>
               <p className="invoice-subtext">
-                Intake weight verified at {bill.weight} kg • Professional Care Package
+                {bill.weight !== null
+                  ? 'Intake weight verified at ' + bill.weight + ' kg'
+                  : 'Your clean laundry is ready for collection'}
               </p>
             </div>
 
-            {/* Itemized Billing Breakdown Box */}
-            <div className="invoice-breakdown-box">
-              <div className="breakdown-header">
-                <span className="breakdown-header-title">Billing Breakdown</span>
-              </div>
+            {/* How to Claim Steps */}
+            <div className="specs-note-callout" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              <span className="notes-label">How to Claim at the Locker:</span>
+              <span className="notes-content">
+                1. Go to <strong>{activeOrder.stationName || 'the locker'}</strong> (Box #{activeOrder.lockerNumber || '01'}).
+              </span>
+              <span className="notes-content">
+                2. Tap <strong>Pick Up Laundry</strong> and enter your 6-digit Pickup PIN.
+              </span>
+              <span className="notes-content">
+                3. Complete payment on the locker screen to unlock your compartment.
+              </span>
+            </div>
 
-              <div className="breakdown-rows-list">
-                {/* Line 1: Primary Laundry Service */}
-                <div className="breakdown-row">
-                  <div className="breakdown-item-info">
-                    <span className="breakdown-item-name">{bill.serviceName}</span>
-                    <span className="breakdown-item-sub">
-                      {bill.weight} kg verified @ ₱{bill.ratePerKg}/kg
-                    </span>
-                  </div>
-                  <span className="breakdown-item-amount">₱{bill.baseServiceCost}</span>
+            {!bill.hasPricing ? (
+              <div className="specs-note-callout">
+                <span className="notes-content">
+                  Billing details are not yet available. Please check the locker screen to view your total.
+                </span>
+              </div>
+            ) : (
+              <div className="invoice-breakdown-box">
+                <div className="breakdown-header">
+                  <span className="breakdown-header-title">Amount Summary (Pay at the Locker)</span>
                 </div>
 
-                {/* Line 2: Fabric Softener (Rendered only if customer selected softener) */}
-                {bill.hasSoftener && (
+                <div className="breakdown-rows-list">
                   <div className="breakdown-row">
                     <div className="breakdown-item-info">
-                      <span className="breakdown-item-name">Fabric Softener Care</span>
-                      <span className="breakdown-item-sub">Downy Sunrise Fresh • Add-on</span>
+                      <span className="breakdown-item-name">{bill.serviceName}</span>
+                      <span className="breakdown-item-sub">
+                        {bill.weight !== null ? bill.weight + ' kg verified' : 'Standard load'}
+                      </span>
                     </div>
-                    <span className="breakdown-item-amount">₱{bill.softenerFee}</span>
+                    <span className="breakdown-item-amount">₱{bill.baseServiceCost}</span>
                   </div>
-                )}
 
-                {/* Line 3: Smart Locker Box UV Sanitization */}
-                <div className="breakdown-row">
-                  <div className="breakdown-item-info">
-                    <span className="breakdown-item-name">Smart Locker Storage</span>
-                    <span className="breakdown-item-sub">Box #{activeOrder.lockerNumber || '01'} • UV-C Sanitized Compartment</span>
+                  {bill.addons.map(function (addon, idx) {
+                    const qty = Number(addon.quantity || 1);
+                    const addonName = addon.addon_name || addon.label || 'Add-on';
+                    const lineVal = parseFloat(addon.line_total || (Number(addon.unit_price || 0) * qty));
+                    return (
+                      <div key={addon.id || idx} className="breakdown-row">
+                        <div className="breakdown-item-info">
+                          <span className="breakdown-item-name">{qty}x {addonName}</span>
+                          <span className="breakdown-item-sub">Selected add-on</span>
+                        </div>
+                        <span className="breakdown-item-amount">
+                          ₱{!isNaN(lineVal) ? lineVal.toFixed(2) : '0.00'}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="invoice-total-row">
+                  <div className="invoice-total-meta">
+                    <span className="invoice-total-label">Total Due at the Locker</span>
                   </div>
-                  <span className="breakdown-free-badge">FREE</span>
+                  <span className="invoice-total-amount">₱{bill.totalAmount}</span>
                 </div>
               </div>
-
-              {/* Total Summary Row */}
-              <div className="invoice-total-row">
-                <div className="invoice-total-meta">
-                  <span className="invoice-total-label">Total Amount Due</span>
-                  <span className="invoice-total-sub">Includes 12% VAT & Terminal Fees</span>
-                </div>
-                <span className="invoice-total-amount">₱{bill.totalAmount}</span>
-              </div>
-            </div>
-
-            {/* Payment Method Selector */}
-            <div className="payment-method-section">
-              <span className="payment-section-title">Select Payment Method</span>
-              <div className="payment-options-grid">
-                <button
-                  type="button"
-                  onClick={function () { setSelectedPayment('GCash'); }}
-                  className={getPayMethodClass('GCash', selectedPayment)}
-                >
-                  <span className="pay-method-name">GCash</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={function () { setSelectedPayment('Maya'); }}
-                  className={getPayMethodClass('Maya', selectedPayment)}
-                >
-                  <span className="pay-method-name">Maya</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={function () { setSelectedPayment('Card'); }}
-                  className={getPayMethodClass('Card', selectedPayment)}
-                >
-                  <span className="pay-method-name">Card</span>
-                </button>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={handlePayAndUnlockClick}
-              className="pay-checkout-cta-btn"
-            >
-              <CreditCard size={18} />
-              <span>Pay ₱{bill.totalAmount} & Unlock Box #{activeOrder.lockerNumber || '01'}</span>
-            </button>
+            )}
           </div>
         )}
 
         {/* ------------------------------------------------------------- */}
-        {/* STAGE 4: POST-PAYMENT CLAIM PASS WITH 6-DIGIT PIN             */}
+        {/* STAGE 5: POST-PAYMENT CLAIM PASS                              */}
         {/* ------------------------------------------------------------- */}
-        {currentStep === 4 && isPaid && (
+        {currentStep === 5 && isPaid && (
           <div className="claim-pickup-pass">
             <div className="claim-success-icon">
               <PackageCheck size={28} />
@@ -856,31 +795,29 @@ export function ActiveOrderCard(props) {
               </p>
             </div>
 
-            {/* Monospace 6-Digit PIN Display */}
-            <div className="claim-pin-wrapper">
-              <span className="claim-pin-label">Locker Touchscreen PIN</span>
-              <div className="claim-digits-grid">
-                {getPinDigitsList(activeOrder.claimPin).map(function (digit, idx) {
-                  return (
-                    <div key={idx} className="digit-card">
-                      {digit}
-                    </div>
-                  );
-                })}
+            {getPinDigitsList(activeOrder.claimPin) ? (
+              <div className="claim-pin-wrapper">
+                <span className="claim-pin-label">Locker Touchscreen PIN</span>
+                <div className="claim-digits-grid">
+                  {getPinDigitsList(activeOrder.claimPin).map(function (digit, idx) {
+                    return (
+                      <div key={idx} className="digit-card">
+                        {digit}
+                      </div>
+                    );
+                  })}
+                </div>
+                <span className="claim-pin-help">
+                  Enter PIN on the locker touchscreen to unlock your compartment
+                </span>
               </div>
-              <span className="claim-pin-help">
-                Enter PIN on the locker kiosk or tap below to unlock directly
-              </span>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleOpenLockerDoorClick}
-              className="unlock-now-cta-btn"
-            >
-              <Lock size={18} />
-              <span>Tap to Open Locker Box #{activeOrder.lockerNumber || '01'} Now</span>
-            </button>
+            ) : (
+              <div className="specs-note-callout">
+                <span className="notes-content">
+                  For your security, your 6-digit pickup PIN is not shown here. Enter the PIN sent to you on the locker touchscreen to claim your laundry.
+                </span>
+              </div>
+            )}
           </div>
         )}
 
