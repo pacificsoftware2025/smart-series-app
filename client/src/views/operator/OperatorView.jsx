@@ -18,13 +18,15 @@ import {
   Link2,
   Waves,
   Tag,
-  Check
+  Check,
+  Truck
 } from 'lucide-react';
 import { WashingBillingTab } from './intake/WashingBillingTab';
 import { InWashTab } from './inwash/InWashTab';
 import { LockerMonitoringTab } from './hardware/LockerMonitoringTab';
 import { LaundryLockerBindingTab } from './binding/LaundryLockerBindingTab';
 import { ServicePricingTab } from './pricing/ServicePricingTab';
+import { RidersTab } from './riders/RidersTab';
 import { fetchOrders, fetchStationCompartments, fetchLockerStations } from '../../services/api';
 import './OperatorView.css';
 
@@ -485,6 +487,15 @@ export function OperatorView() {
             <span>Service & Pricing</span>
           </button>
 
+          <button
+            type="button"
+            onClick={function () { setActiveNav('riders'); }}
+            className={getNavLinkClass('riders')}
+          >
+            <Truck size={16} />
+            <span>Riders</span>
+          </button>
+
         </nav>
 
         {/* Bottom Pinned Footer: Help & Exit */}
@@ -940,6 +951,11 @@ export function OperatorView() {
         {/* VIEW 5: SERVICE & PRICING SETTINGS */}
         {activeNav === 'pricing' && (
           <ServicePricingTab />
+        )}
+
+        {/* VIEW 6: RIDERS MANAGEMENT */}
+        {activeNav === 'riders' && (
+          <RidersTab />
         )}
 
       </main>

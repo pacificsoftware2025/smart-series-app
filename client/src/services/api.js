@@ -598,6 +598,75 @@ export async function registerRider(params) {
 }
 
 /**
+ * Operator creates a new Rider account inside the Operator Dashboard.
+ * Calls POST /api/auth/rider/register using the Operator's Bearer token
+ * WITHOUT overwriting localStorage Operator session tokens.
+ */
+export async function createRiderAccountByOperator(params) {
+  let res;
+  try {
+    res = await apiFetch(`${BASE_URL}/auth/rider/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: params.name,
+        email: params.email,
+        phone: params.phone,
+        password: params.password,
+        vehiclePlate: params.vehiclePlate,
+        assignedRoute: params.assignedRoute,
+      }),
+    });
+  } catch (netErr) {
+    throw new Error('Network error: Unable to connect to server to create rider account.');
+  }
+
+  let data = {};
+  try {
+    data = await res.json();
+  } catch (parseErr) {
+    data = {};
+  }
+
+  if (!res.ok) {
+    let errorMsg = 'HTTP ' + res.status + ' Failed to create rider account';
+    if (data && data.message) {
+      errorMsg = data.message;
+    }
+    throw new Error(errorMsg);
+  }
+
+  return data.rider;
+}
+
+/**
+ * Lists all registered Riders for Operator Fleet Management.
+ * Route: GET /api/auth/riders
+ */
+export async function fetchFleetRiders() {
+  const res = await apiFetch(`${BASE_URL}/auth/riders`);
+  let data = {};
+  try {
+    data = await res.json();
+  } catch (parseErr) {
+    data = {};
+  }
+
+  if (!res.ok) {
+    let errorMsg = 'HTTP ' + res.status + ' Failed to fetch riders';
+    if (data && data.message) {
+      errorMsg = data.message;
+    }
+    throw new Error(errorMsg);
+  }
+
+  if (data && Array.isArray(data.riders)) {
+    return data.riders;
+  }
+  return [];
+}
+
+/**
  * Check Current Rider Session Profile
  * Route: GET /api/auth/rider/me
  * Header: Authorization: Bearer <token>
