@@ -655,13 +655,6 @@ export function DeliveryWorkflowModal(props) {
 
             <div className="delivery-success-text-group">
               <h3 className="success-headline">Delivery Complete!</h3>
-              <div className="success-status-pill">
-                <span className="pulse-dot-green"></span>
-                <span>Box #{chosenBoxNumber} Secured & Locked</span>
-              </div>
-              <p className="success-sub">
-                Clean laundry package is safely stored in <strong>Box #{chosenBoxNumber}</strong> at <strong>{stationName}</strong>.
-              </p>
             </div>
 
             <div className="delivery-claim-pass-card">

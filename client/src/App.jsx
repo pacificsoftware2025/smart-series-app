@@ -29,12 +29,28 @@ function readTrackedOrderIdFromUrl() {
   return '';
 }
 
+function readTrackingTokenFromUrl() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const tokenParam = params.get('t');
+    if (tokenParam) {
+      return tokenParam.trim();
+    }
+  } catch (err) {
+    // Ignore URL parse issues
+  }
+  return '';
+}
+
 export default function App() {
   const auth = useAuth();
   const user = auth.user;
 
   const [trackedOrderId, setTrackedOrderId] = useState(function () {
     return readTrackedOrderIdFromUrl();
+  });
+  const [trackingToken, setTrackingToken] = useState(function () {
+    return readTrackingTokenFromUrl();
   });
 
   // Manages which of the 2 customer tabs is currently active:
@@ -48,6 +64,7 @@ export default function App() {
 
   function handleExitTracking() {
     setTrackedOrderId('');
+    setTrackingToken('');
     setActiveTab('nearby');
     try {
       const cleanUrl = window.location.pathname;
@@ -70,6 +87,7 @@ export default function App() {
           activeTab="active_order"
           setActiveTab={setActiveTab}
           trackedOrderId={trackedOrderId}
+          trackingToken={trackingToken}
         />
       </MobileShell>
     );
@@ -101,6 +119,7 @@ export default function App() {
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         trackedOrderId={trackedOrderId}
+        trackingToken={trackingToken}
       />
     </MobileShell>
   );

@@ -22,7 +22,9 @@ import {
   Eye,
   X,
   CreditCard,
-  Copy
+  Copy,
+  Film,
+  BarChart3
 } from 'lucide-react';
 import { WashingBillingTab } from './intake/WashingBillingTab';
 import { InWashTab } from './inwash/InWashTab';
@@ -32,6 +34,8 @@ import { RidersTab } from './riders/RidersTab';
 import { MerchantManagementTab } from './payments/MerchantManagementTab';
 import { MachinePaymentsTab } from './payments/MachinePaymentsTab';
 import { PaymentRecordTab } from './payments/PaymentRecordTab';
+import { MediaAdsTab } from './media/MediaAdsTab';
+import { OperatorAnalyticsTab } from './analytics/OperatorAnalyticsTab';
 import { fetchOrdersWithMeta, fetchStationCompartments, fetchLockerStations } from '../../services/api';
 import './OperatorView.css';
 
@@ -206,7 +210,7 @@ export function OperatorView() {
   const copyTimerRef = useRef(null);
   const [compartmentsList, setCompartmentsList] = useState([]);
   const [fleetStations, setFleetStations] = useState([]);
-  const [activeStationId, setActiveStationId] = useState('');
+  const [activeStationId, setActiveStationId] = useState('ALL');
   const [isStationMenuOpen, setIsStationMenuOpen] = useState(false);
   const stationMenuRef = useRef(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -654,6 +658,15 @@ export function OperatorView() {
 
           <button
             type="button"
+            onClick={function () { setActiveNav('analytics'); }}
+            className={getNavLinkClass('analytics')}
+          >
+            <BarChart3 size={16} />
+            <span>Analytics</span>
+          </button>
+
+          <button
+            type="button"
             onClick={function () { setActiveNav('washing'); }}
             className={getNavLinkClass('washing')}
           >
@@ -774,6 +787,15 @@ export function OperatorView() {
             )}
           </div>
 
+          <button
+            type="button"
+            onClick={function () { setActiveNav('media'); }}
+            className={activeNav === 'media' ? 'sidebar-nav-item active' : 'sidebar-nav-item'}
+          >
+            <Film size={16} />
+            <span>Media &amp; Ads</span>
+          </button>
+
         </nav>
 
         {/* Bottom Pinned Footer: Help & Exit */}
@@ -799,8 +821,9 @@ export function OperatorView() {
       {/* --------------------------------------------------------------- */}
       <main className="operator-main-canvas">
         
-        {/* Top Header Row with Station Identity & Quick Actions (hidden on Riders & Merchant Management tabs) */}
+        {/* Top Header Row with Station Identity & Quick Actions (hidden on Riders, Media & Merchant Management tabs) */}
         {activeNav !== 'riders' &&
+          activeNav !== 'media' &&
           activeNav !== 'merchants' &&
           activeNav !== 'machine_payments' &&
           activeNav !== 'payment_records' && (
@@ -1324,6 +1347,19 @@ export function OperatorView() {
         {/* VIEW 9: PAYMENT RECORD LEDGER & V5PAY ATTEMPTS */}
         {activeNav === 'payment_records' && (
           <PaymentRecordTab stations={fleetStations} />
+        )}
+
+        {/* VIEW 10: IDLE MEDIA & ADVERTISEMENTS */}
+        {activeNav === 'media' && (
+          <MediaAdsTab stations={fleetStations} />
+        )}
+
+        {/* VIEW 11: OPERATOR ANALYTICS OVERVIEW (SYNCED WITH HEADER STATION SELECTOR) */}
+        {activeNav === 'analytics' && (
+          <OperatorAnalyticsTab
+            stationId={activeStationId || 'ALL'}
+            stations={fleetStations}
+          />
         )}
 
       </main>

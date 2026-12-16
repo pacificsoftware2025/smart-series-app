@@ -146,6 +146,11 @@ export function AuthProvider(props) {
       initials = opName.substring(0, 2).toUpperCase();
     }
 
+    let usernameToUse = '';
+    if (operator && operator.username) {
+      usernameToUse = operator.username;
+    }
+
     let emailToUse = '';
     if (operator && operator.email) {
       emailToUse = operator.email;
@@ -171,6 +176,7 @@ export function AuthProvider(props) {
       operatorId: operatorId,
       name: opName,
       initials: initials,
+      username: usernameToUse,
       email: emailToUse,
       phone: phoneToUse,
       role: ROLES.OPERATOR,
@@ -181,8 +187,8 @@ export function AuthProvider(props) {
   }
 
   // Logs in via real Operator API (POST /api/auth/login)
-  async function loginOperatorWithApi(email, password) {
-    const data = await loginOperator(email, password);
+  async function loginOperatorWithApi(username, password) {
+    const data = await loginOperator(username, password);
     applyOperatorSessionState(data.operator, data.token);
     return data;
   }

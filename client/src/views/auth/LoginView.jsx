@@ -29,8 +29,8 @@ export function LoginView() {
   const [selectedRole, setSelectedRole] = useState('operator');
 
   // Form Fields (all left blank by default so only clean placeholders appear)
-  // In Vanilla JS: let email = ''; let password = '';
-  const [email, setEmail] = useState('');
+  // In Vanilla JS: let loginId = ''; let password = '';
+  const [loginId, setLoginId] = useState('');
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
@@ -53,14 +53,37 @@ export function LoginView() {
     return 'password';
   }
 
+  function getLoginFieldType() {
+    if (selectedRole === 'rider') {
+      return 'email';
+    }
+    return 'text';
+  }
+
+  function getLoginFieldPlaceholder() {
+    if (selectedRole === 'rider') {
+      return 'Email';
+    }
+    return 'Username';
+  }
+
+  function getLoginFieldAutoComplete() {
+    if (selectedRole === 'rider') {
+      return 'email';
+    }
+    return 'username';
+  }
+
   // Role toggle handlers (keep inputs clean, no pre-filled dummy accounts)
   function handleSelectOperatorRole() {
     setSelectedRole('operator');
+    setLoginId('');
     setErrorMsg('');
   }
 
   function handleSelectRiderRole() {
     setSelectedRole('rider');
+    setLoginId('');
     setErrorMsg('');
   }
 
@@ -70,8 +93,12 @@ export function LoginView() {
       e.preventDefault();
     }
 
-    if (!email || email.trim() === '') {
-      setErrorMsg('Please enter your email address');
+    if (!loginId || loginId.trim() === '') {
+      if (selectedRole === 'rider') {
+        setErrorMsg('Please enter your email address');
+      } else {
+        setErrorMsg('Please enter your username');
+      }
       return;
     }
 
@@ -82,11 +109,11 @@ export function LoginView() {
 
     setErrorMsg('');
 
-    // Operator Authentication: Backend API endpoint (/api/auth/login)
+    // Operator Authentication: Backend API endpoint (/api/auth/login) using ggb_ username
     if (selectedRole === 'operator') {
       setIsSubmitting(true);
       try {
-        await loginOperatorWithApi(email.trim(), password);
+        await loginOperatorWithApi(loginId.trim(), password);
       } catch (err) {
         let msg = 'Authentication failed';
         if (err && err.message) {
@@ -100,10 +127,10 @@ export function LoginView() {
       return;
     }
 
-    // Rider Authentication: Backend API endpoint (/api/auth/rider/login)
+    // Rider Authentication: Backend API endpoint (/api/auth/rider/login) using email
     setIsSubmitting(true);
     try {
-      await loginRiderWithApi(email.trim(), password);
+      await loginRiderWithApi(loginId.trim(), password);
     } catch (err) {
       let riderErrMsg = 'Rider authentication failed';
       if (err && err.message) {
@@ -190,15 +217,15 @@ export function LoginView() {
           {/* Form */}
           <form onSubmit={handleSubmit} className="ref-inputs-form" autoComplete="off">
 
-            {/* Email Field */}
+            {/* Username (Operator) / Email (Rider) Field */}
             <div className="ref-input-group">
               <input
-                type="email"
-                value={email}
-                onChange={function (e) { setEmail(e.target.value); }}
-                placeholder="Email"
+                type={getLoginFieldType()}
+                value={loginId}
+                onChange={function (e) { setLoginId(e.target.value); }}
+                placeholder={getLoginFieldPlaceholder()}
                 className="ref-text-input"
-                autoComplete="email"
+                autoComplete={getLoginFieldAutoComplete()}
                 required
               />
             </div>

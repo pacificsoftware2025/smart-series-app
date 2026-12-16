@@ -1,7 +1,28 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import QRCode from 'qrcode';
 import { useAuth } from '../../../context/AuthContext';
-import { fetchOrderById } from '../../../services/api';
-import { Clock, CheckCircle2, ShieldCheck, Truck, Lock, CreditCard, Key, PackageCheck, AlertCircle, User, MapPin } from 'lucide-react';
+import {
+  fetchOrderById,
+  initPublicOrderPayment,
+  pollPublicOrderPaymentStatus,
+} from '../../../services/api';
+import {
+  Clock,
+  CheckCircle2,
+  Truck,
+  Lock,
+  CreditCard,
+  Key,
+  PackageCheck,
+  AlertCircle,
+  User,
+  MapPin,
+  Download,
+  ExternalLink,
+  RefreshCw,
+  X,
+  Loader2,
+} from 'lucide-react';
 import inwashMachineIcon from '../../../assets/icons/inwash-machine.png';
 import './ActiveOrderCard.css';
 
@@ -14,7 +35,7 @@ import './ActiveOrderCard.css';
 
 // Determines the CSS class for each circle in the 5-step progress stepper.
 function getStepCircleClass(stepNumber, activeStep, isPaid) {
-  if (stepNumber === 5 && isPaid) {
+  if (stepNumber === 5 && activeStep === 5 && isPaid) {
     return 'stepper-node-circle circle-completed';
   }
   if (stepNumber < activeStep) {
@@ -28,7 +49,7 @@ function getStepCircleClass(stepNumber, activeStep, isPaid) {
 
 // Determines the CSS class for the step label text.
 function getStepLabelClass(stepNumber, activeStep, isPaid) {
-  if (stepNumber === 5 && isPaid) {
+  if (stepNumber === 5 && activeStep === 5 && isPaid) {
     return 'stepper-node-label label-completed';
   }
   if (stepNumber === activeStep) {
@@ -41,7 +62,10 @@ function getStepLabelClass(stepNumber, activeStep, isPaid) {
 }
 
 // Determines the headline title displayed at the top of the order card.
-function getOrderHeadline(activeStep, isPaid) {
+function getOrderHeadline(activeStep, isPaid, status) {
+  if (String(status || '').toLowerCase() === 'completed') {
+    return 'Laundry Collected';
+  }
   if (activeStep === 1) {
     return 'Dropped Off in Locker';
   }
@@ -64,7 +88,10 @@ function getOrderHeadline(activeStep, isPaid) {
 }
 
 // Determines the status badge text at the top right.
-function getStatusBadgeText(activeStep, isPaid) {
+function getStatusBadgeText(activeStep, isPaid, status) {
+  if (String(status || '').toLowerCase() === 'completed') {
+    return 'Collected';
+  }
   if (activeStep === 5) {
     if (isPaid) {
       return 'Ready';
@@ -72,6 +99,40 @@ function getStatusBadgeText(activeStep, isPaid) {
     return 'Payment Due';
   }
   return 'In Progress';
+}
+
+// Formats remaining seconds into MM:SS for the QRPH countdown badge.
+function formatRemainingMMSS(totalSeconds) {
+  const safe = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+  const mins = String(Math.floor(safe / 60)).padStart(2, '0');
+  const secs = String(safe % 60).padStart(2, '0');
+  return mins + ':' + secs;
+}
+
+// Removes the temporary ?paycheck=1 query parameter while keeping ?track=...&t=... intact.
+function removePaycheckQueryParam() {
+  if (typeof window === 'undefined' || !window.history || !window.history.replaceState) {
+    return;
+  }
+  const params = new URLSearchParams(window.location.search);
+  if (!params.has('paycheck')) {
+    return;
+  }
+  params.delete('paycheck');
+  const remainingQuery = params.toString();
+  let nextUrl = window.location.pathname;
+  if (remainingQuery) {
+    nextUrl = window.location.pathname + '?' + remainingQuery;
+  }
+  window.history.replaceState({}, '', nextUrl);
+}
+
+// Returns a clean badge label for the selected online checkout method.
+function getCheckoutBadgeText(method) {
+  if (method === 'GCASH_ONLINE') {
+    return 'GCash App';
+  }
+  return 'QRPH / GCash';
 }
 
 // Determines the CSS class for the status badge chip.
@@ -290,6 +351,10 @@ function mapBackendOrderToCard(row) {
     weightKg: weightValue,
     priceEstimate: amountValue,
     isPaid: Boolean(row.is_paid),
+    epaymentEnabled: Boolean(row.epayment_enabled),
+    canPrepay: Boolean(row.can_prepay),
+    hasFaceScan: Boolean(row.has_face_scan),
+    hasValidToken: Boolean(row.has_valid_token),
     claimPin: row.claim_pin || '',
     selectedAddons: mappedOrderAddons,
     createdAt: formatOrderTimestamp(row.created_at),
@@ -315,6 +380,7 @@ export function ActiveOrderCard(props) {
   // Props are function arguments passed by the parent component (CustomerView).
   const onSwitchToDropoff = props.onSwitchToDropoff;
   const trackedOrderId = props.trackedOrderId || '';
+  const trackingToken = props.trackingToken || '';
 
   // useAuth() connects to our global user and order state in AuthContext.
   const auth = useAuth();
@@ -331,7 +397,6 @@ export function ActiveOrderCard(props) {
   // REACT STATE (useState) explained in Vanilla JS:
   // In Vanilla JS:
   //   let currentStep = 1;
-  //   let selectedPayment = 'GCash';
   //   let isPaid = false;
   // In React:
   //   Calling setCurrentStep(newStep) updates the variable AND instructs React
@@ -340,9 +405,25 @@ export function ActiveOrderCard(props) {
   const [liveOrder, setLiveOrder] = useState(null);
   const [isLoadingOrder, setIsLoadingOrder] = useState(Boolean(trackedOrderId));
   const [orderFetchError, setOrderFetchError] = useState('');
-  const [currentStep, setCurrentStep] = useState(1); // 1 = Dropped, 2 = Transit, 3 = Wash, 4 = Ready/Pay
-  const [selectedPayment, setSelectedPayment] = useState('GCash'); // Currently selected payment method
-  const [isPaid, setIsPaid] = useState(false); // Tracks if Step 4 invoice has been paid
+  const [currentStep, setCurrentStep] = useState(1); // 1 = Dropped, 2 = Transit, 3 = Wash, 4 = Delivery, 5 = Ready
+  const [isPaid, setIsPaid] = useState(false);
+
+  // Online Pre-Pay checkout state (GCASH_ONLINE 1-tap redirect + QRPH_GCASH QR)
+  const [checkoutMethod, setCheckoutMethod] = useState('GCASH_ONLINE');
+  const [isPrepayOpen, setIsPrepayOpen] = useState(false);
+  const [isInitializingQr, setIsInitializingQr] = useState(false);
+  const [prepayError, setPrepayError] = useState('');
+  const [prepaySession, setPrepaySession] = useState(null);
+  const [qrDataUrl, setQrDataUrl] = useState('');
+  const [countdownText, setCountdownText] = useState('');
+  const [isQrExpired, setIsQrExpired] = useState(false);
+  const [isCheckingStatus, setIsCheckingStatus] = useState(false);
+  const [isVerifyingPaycheck, setIsVerifyingPaycheck] = useState(false);
+  const [paycheckNotice, setPaycheckNotice] = useState('');
+
+  // useRef stores mutable flags across re-renders (like module variables) without causing UI re-renders.
+  const statusPollInFlightRef = useRef(false);
+  const prepaySettledRef = useRef(false);
 
   // Fetch live order data from backend API when tracking an order ID and poll every 10s
   useEffect(function () {
@@ -359,7 +440,7 @@ export function ActiveOrderCard(props) {
         setIsLoadingOrder(true);
       }
       try {
-        const row = await fetchOrderById(targetOrderId);
+        const row = await fetchOrderById(targetOrderId, trackingToken);
         if (isCancelled) return;
         if (row) {
           const mapped = mapBackendOrderToCard(row);
@@ -392,9 +473,234 @@ export function ActiveOrderCard(props) {
       isCancelled = true;
       clearInterval(pollId);
     };
-  }, [targetOrderId]);
+  }, [targetOrderId, trackingToken]);
 
   const activeOrder = liveOrder || contextOrder;
+
+  // Render QRPH string locally to a crisp PNG data URL whenever prepaySession changes.
+  useEffect(function () {
+    let cancelled = false;
+    if (!prepaySession) {
+      setQrDataUrl('');
+      return undefined;
+    }
+
+    if (prepaySession.qrCode) {
+      QRCode.toDataURL(prepaySession.qrCode, { width: 260, margin: 2 })
+        .then(function (dataUrl) {
+          if (!cancelled) {
+            setQrDataUrl(dataUrl);
+          }
+        })
+        .catch(function () {
+          if (!cancelled) {
+            setQrDataUrl(prepaySession.qrCodeUrl || '');
+          }
+        });
+    } else {
+      setQrDataUrl(prepaySession.qrCodeUrl || '');
+    }
+
+    return function () {
+      cancelled = true;
+    };
+  }, [prepaySession]);
+
+  // Run live 1-second MM:SS expiration countdown whenever QR checkout modal is open.
+  useEffect(function () {
+    if (!isPrepayOpen || !prepaySession || !prepaySession.expiresAt) {
+      setCountdownText('');
+      return undefined;
+    }
+
+    function updateCountdown() {
+      const expiryMs = new Date(prepaySession.expiresAt).getTime();
+      if (isNaN(expiryMs)) {
+        setCountdownText('');
+        return;
+      }
+      const remainingSec = Math.floor((expiryMs - Date.now()) / 1000);
+      if (remainingSec <= 0) {
+        setCountdownText('00:00');
+        setIsQrExpired(true);
+      } else {
+        setCountdownText(formatRemainingMMSS(remainingSec));
+      }
+    }
+
+    updateCountdown();
+    const timerId = setInterval(updateCountdown, 1000);
+
+    return function () {
+      clearInterval(timerId);
+    };
+  }, [isPrepayOpen, prepaySession]);
+
+  // Poll V5Pay online payment status every 3s + immediately check when app/tab regains focus.
+  useEffect(function () {
+    const orderIdForPoll = activeOrder ? activeOrder.id : '';
+    if (
+      !isPrepayOpen ||
+      isPaid ||
+      isQrExpired ||
+      !prepaySession ||
+      !orderIdForPoll ||
+      !trackingToken
+    ) {
+      return undefined;
+    }
+
+    let stopped = false;
+
+    async function runStatusCheck() {
+      if (stopped || statusPollInFlightRef.current || prepaySettledRef.current) {
+        return;
+      }
+      statusPollInFlightRef.current = true;
+      try {
+        const statusData = await pollPublicOrderPaymentStatus(orderIdForPoll, trackingToken);
+        if (stopped) return;
+
+        if (statusData && statusData.isPaid) {
+          prepaySettledRef.current = true;
+          setIsPaid(true);
+          setIsPrepayOpen(false);
+          setPrepayError('');
+
+          const refreshed = await fetchOrderById(orderIdForPoll, trackingToken);
+          if (!stopped && refreshed) {
+            const mapped = mapBackendOrderToCard(refreshed);
+            if (statusData.claimPin && !mapped.claimPin) {
+              mapped.claimPin = statusData.claimPin;
+            }
+            setLiveOrder(mapped);
+            setCurrentStep(mapped.stepNumber);
+            setIsPaid(mapped.isPaid);
+          }
+          return;
+        }
+
+        if (statusData && statusData.paymentStatus === 'expired') {
+          setIsQrExpired(true);
+        } else if (statusData && statusData.paymentStatus === 'failed') {
+          setPrepayError('Payment was declined or failed. Please generate a new QR code and try again.');
+        }
+      } catch (err) {
+        // Ignore transient network errors during background polling
+      } finally {
+        statusPollInFlightRef.current = false;
+      }
+    }
+
+    const pollIntervalId = setInterval(runStatusCheck, 3000);
+
+    function handleWindowFocus() {
+      runStatusCheck();
+    }
+
+    function handleVisibilityChange() {
+      if (document.visibilityState === 'visible') {
+        runStatusCheck();
+      }
+    }
+
+    window.addEventListener('focus', handleWindowFocus);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return function () {
+      stopped = true;
+      clearInterval(pollIntervalId);
+      window.removeEventListener('focus', handleWindowFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [isPrepayOpen, isPaid, isQrExpired, prepaySession, activeOrder ? activeOrder.id : '', trackingToken]);
+
+  // Automatically verify GCash payment after redirect back to tracker with ?paycheck=1.
+  useEffect(function () {
+    const orderIdForPaycheck = activeOrder ? activeOrder.id : '';
+    const hasPaycheckParam =
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('paycheck') === '1';
+
+    if (!hasPaycheckParam) {
+      return undefined;
+    }
+
+    if (isPaid) {
+      setIsVerifyingPaycheck(false);
+      setPaycheckNotice('');
+      removePaycheckQueryParam();
+      return undefined;
+    }
+
+    if (!orderIdForPaycheck || !trackingToken) {
+      return undefined;
+    }
+
+    let cancelled = false;
+    let attemptCount = 0;
+    const maxAttempts = 10;
+
+    setIsVerifyingPaycheck(true);
+    setPaycheckNotice('Verifying your GCash payment...');
+
+    async function runPaycheckVerification() {
+      if (cancelled) {
+        return;
+      }
+
+      attemptCount += 1;
+      try {
+        const statusData = await pollPublicOrderPaymentStatus(orderIdForPaycheck, trackingToken);
+        if (cancelled) {
+          return;
+        }
+
+        if (statusData && statusData.isPaid) {
+          prepaySettledRef.current = true;
+          setIsPaid(true);
+          setIsVerifyingPaycheck(false);
+          setPaycheckNotice('');
+          removePaycheckQueryParam();
+
+          const refreshed = await fetchOrderById(orderIdForPaycheck, trackingToken);
+          if (!cancelled && refreshed) {
+            const mapped = mapBackendOrderToCard(refreshed);
+            if (statusData.claimPin && !mapped.claimPin) {
+              mapped.claimPin = statusData.claimPin;
+            }
+            setLiveOrder(mapped);
+            setCurrentStep(mapped.stepNumber);
+            setIsPaid(mapped.isPaid);
+          }
+          return;
+        }
+
+        if (statusData && (statusData.paymentStatus === 'failed' || statusData.paymentStatus === 'expired')) {
+          setIsVerifyingPaycheck(false);
+          setPaycheckNotice('GCash payment was not completed. Please try paying again.');
+          removePaycheckQueryParam();
+          return;
+        }
+      } catch (err) {
+        // Continue checking within the 30-second verification window
+      }
+
+      if (!cancelled && attemptCount >= maxAttempts) {
+        setIsVerifyingPaycheck(false);
+        setPaycheckNotice('Still awaiting GCash confirmation. Please tap Pay Now Online or refresh shortly.');
+        removePaycheckQueryParam();
+      }
+    }
+
+    runPaycheckVerification();
+    const intervalId = setInterval(runPaycheckVerification, 3000);
+
+    return function () {
+      cancelled = true;
+      clearInterval(intervalId);
+    };
+  }, [activeOrder ? activeOrder.id : '', isPaid, trackingToken]);
 
   if (isLoadingOrder && !activeOrder) {
     return (
@@ -452,14 +758,144 @@ export function ActiveOrderCard(props) {
     );
   }
 
-  // Event handler for paying the invoice at Step 4.
-  function handlePayAndUnlockClick() {
-    setIsPaid(true); // Switches isPaid to true, triggering React to show the PIN claim pass.
+  // Initiates or switches live V5Pay checkout (GCASH_ONLINE or QRPH_GCASH) for online pre-payment.
+  async function handleInitCheckoutForMethod(method, forceRefresh) {
+    if (isInitializingQr || !activeOrder || !activeOrder.id) {
+      return;
+    }
+
+    let selectedMethod = 'GCASH_ONLINE';
+    if (method === 'QRPH_GCASH') {
+      selectedMethod = 'QRPH_GCASH';
+    }
+
+    setCheckoutMethod(selectedMethod);
+    setIsPrepayOpen(true);
+    setIsInitializingQr(true);
+    setPrepayError('');
+    setIsQrExpired(false);
+    setPrepaySession(null);
+    prepaySettledRef.current = false;
+
+    let redirectUrl = '';
+    if (selectedMethod === 'GCASH_ONLINE' && typeof window !== 'undefined') {
+      redirectUrl =
+        window.location.origin +
+        window.location.pathname +
+        '?track=' +
+        encodeURIComponent(activeOrder.id) +
+        '&t=' +
+        encodeURIComponent(trackingToken) +
+        '&paycheck=1';
+    }
+
+    try {
+      const data = await initPublicOrderPayment(activeOrder.id, trackingToken, {
+        forceRefresh: Boolean(forceRefresh),
+        productType: selectedMethod,
+        redirectUrl,
+      });
+
+      if (data && (data.alreadyPaid || data.isPaid)) {
+        prepaySettledRef.current = true;
+        setIsPaid(true);
+        setIsPrepayOpen(false);
+        const refreshed = await fetchOrderById(activeOrder.id, trackingToken);
+        if (refreshed) {
+          const mapped = mapBackendOrderToCard(refreshed);
+          setLiveOrder(mapped);
+          setCurrentStep(mapped.stepNumber);
+          setIsPaid(mapped.isPaid);
+        }
+        return;
+      }
+
+      if (data && data.error) {
+        setPrepaySession(null);
+        setPrepayError(data.error);
+        return;
+      }
+
+      if (selectedMethod === 'GCASH_ONLINE') {
+        if (!data || !data.paymentLink) {
+          setPrepaySession(null);
+          setPrepayError('GCash checkout link could not be generated. Try QRPH instead.');
+          return;
+        }
+      } else {
+        if (!data || (!data.qrCode && !data.qrCodeUrl)) {
+          setPrepaySession(null);
+          setPrepayError('Payment QR could not be generated. Please try again.');
+          return;
+        }
+      }
+
+      setPrepaySession(data);
+    } catch (err) {
+      setPrepaySession(null);
+      setPrepayError(err.message || 'Unable to initialize online payment. Please try again.');
+    } finally {
+      setIsInitializingQr(false);
+    }
   }
 
-  // Event handler for simulating manual locker door opening after payment.
-  function handleOpenLockerDoorClick() {
-    alert("Solenoid Relay Actuated: Locker Box #{activeOrder.lockerNumber || '01'} is now UNLOCKED. Please retrieve your clean laundry.");
+  // Switches between GCash App and QRPH inside the checkout modal.
+  function handleSelectCheckoutMethodClick(nextMethod) {
+    if (isInitializingQr || nextMethod === checkoutMethod) {
+      return;
+    }
+    handleInitCheckoutForMethod(nextMethod, false);
+  }
+
+  // Manual status check button handler while customer is viewing the QRPH modal.
+  async function handleManualStatusCheckClick() {
+    if (isCheckingStatus || statusPollInFlightRef.current || !activeOrder || !activeOrder.id) {
+      return;
+    }
+    setIsCheckingStatus(true);
+    setPrepayError('');
+    statusPollInFlightRef.current = true;
+
+    try {
+      const statusData = await pollPublicOrderPaymentStatus(activeOrder.id, trackingToken);
+      if (statusData && statusData.isPaid) {
+        prepaySettledRef.current = true;
+        setIsPaid(true);
+        setIsPrepayOpen(false);
+        const refreshed = await fetchOrderById(activeOrder.id, trackingToken);
+        if (refreshed) {
+          const mapped = mapBackendOrderToCard(refreshed);
+          if (statusData.claimPin && !mapped.claimPin) {
+            mapped.claimPin = statusData.claimPin;
+          }
+          setLiveOrder(mapped);
+          setCurrentStep(mapped.stepNumber);
+          setIsPaid(mapped.isPaid);
+        }
+        return;
+      }
+
+      if (statusData && statusData.paymentStatus === 'expired') {
+        setIsQrExpired(true);
+      } else if (statusData && statusData.paymentStatus === 'failed') {
+        setPrepayError('Payment was declined or failed. Please generate a new QR code.');
+      } else {
+        setPrepayError('Payment not received yet. Please complete payment in GCash or Maya first.');
+      }
+    } catch (err) {
+      setPrepayError(err.message || 'Unable to verify payment status right now.');
+    } finally {
+      statusPollInFlightRef.current = false;
+      setIsCheckingStatus(false);
+    }
+  }
+
+  function handleClosePrepayModalClick() {
+    if (isInitializingQr) {
+      return;
+    }
+    setIsPrepayOpen(false);
+    setPrepayError('');
   }
 
   // Determine price and weight values from verified order data
@@ -475,11 +911,20 @@ export function ActiveOrderCard(props) {
     displayWeight = 'Pending Weigh-In';
   }
 
-  // Calculate itemized bill breakdown for Step 4 invoice
+  // Calculate itemized bill breakdown
   const bill = getBillBreakdown(activeOrder);
 
   // Check if special instructions exist
   const showSpecialNotes = hasValidInstructions(activeOrder.specialInstructions);
+  const isOrderCompleted = String(activeOrder.status || '').toLowerCase() === 'completed';
+  const showEarlyPrepayCard = Boolean(currentStep < 5 && !isPaid && activeOrder.canPrepay && bill.hasPricing);
+  const showEarlyPaidCard = Boolean(currentStep < 5 && isPaid);
+  const statusBadgeText = getStatusBadgeText(currentStep, isPaid, activeOrder.status);
+  const statusBadgeClass = getStatusBadgeClass(currentStep, isPaid);
+  const prepayAmountDisplay =
+    prepaySession && prepaySession.amount !== undefined && prepaySession.amount !== null
+      ? Number(prepaySession.amount).toFixed(2)
+      : bill.totalAmount || displayPrice;
 
   return (
     <div className="active-tracker-container">
@@ -536,6 +981,17 @@ export function ActiveOrderCard(props) {
       {/* BRIGHT HERO ORDER PASS (White + Safety Orange + Emerald)      */}
       {/* ------------------------------------------------------------- */}
       <div className="order-ticket-card">
+        {(isVerifyingPaycheck || paycheckNotice !== '') && (
+          <div className="prepay-paycheck-banner" role="status">
+            {isVerifyingPaycheck ? (
+              <Loader2 size={16} className="prepay-spin" />
+            ) : (
+              <AlertCircle size={16} />
+            )}
+            <span>{paycheckNotice}</span>
+          </div>
+        )}
+
         <div className="order-hero-banner">
           <div className="order-ticket-header">
             <span className="order-ticket-id">Order #{activeOrder.id}</span>
@@ -549,9 +1005,10 @@ export function ActiveOrderCard(props) {
             </div>
             <div className="order-ticket-headline-block">
               <h2 className="order-ticket-title">
-                {getOrderHeadline(currentStep, isPaid)}
+                {getOrderHeadline(currentStep, isPaid, activeOrder.status)}
               </h2>
             </div>
+            <span className={statusBadgeClass}>{statusBadgeText}</span>
           </div>
 
           <div className="hero-meta-grid">
@@ -629,8 +1086,8 @@ export function ActiveOrderCard(props) {
 
             <div className="htimeline-step">
               <div className={getStepCircleClass(5, currentStep, isPaid)}>
-                {isPaid && <CheckCircle2 size={13} />}
-                {!isPaid && <Key size={12} />}
+                {currentStep === 5 && isPaid && <CheckCircle2 size={13} />}
+                {!(currentStep === 5 && isPaid) && <Key size={12} />}
               </div>
               <span className={getStepLabelClass(5, currentStep, isPaid)}>Ready</span>
             </div>
@@ -641,8 +1098,9 @@ export function ActiveOrderCard(props) {
             {currentStep === 2 && 'Collected from locker and on the way to the washing facility.'}
             {currentStep === 3 && 'Your laundry is being washed, dried, and folded.'}
             {currentStep === 4 && 'Wash complete. Rider is delivering your clean laundry back to the locker.'}
-            {currentStep === 5 && !isPaid && 'Delivered to Box #' + (activeOrder.lockerNumber || '01') + ' for pickup.'}
-            {currentStep === 5 && isPaid && 'Payment confirmed. Ready to collect from Box #' + (activeOrder.lockerNumber || '01') + '.'}
+            {currentStep === 5 && !isPaid && !isOrderCompleted && 'Delivered to Box #' + (activeOrder.lockerNumber || '01') + ' for pickup.'}
+            {currentStep === 5 && isPaid && !isOrderCompleted && 'Payment confirmed. Ready to collect from Box #' + (activeOrder.lockerNumber || '01') + '.'}
+            {currentStep === 5 && isOrderCompleted && 'Laundry collected from Box #' + (activeOrder.lockerNumber || '01') + '. Thank you!'}
           </p>
         </div>
 
@@ -697,7 +1155,102 @@ export function ActiveOrderCard(props) {
         )}
 
         {/* ------------------------------------------------------------- */}
-        {/* STAGE 5: READY FOR PICKUP AT LOCKER (Read-Only Summary)       */}
+        {/* STAGE 3/4: ONLINE PRE-PAYMENT CARD (When Weighed & Billed)    */}
+        {/* ------------------------------------------------------------- */}
+        {showEarlyPrepayCard && (
+          <div className="checkout-invoice-card prepay-early-card">
+            <div className="invoice-header">
+              <div className="invoice-tag">Bill Ready • Pay Online Early</div>
+              <h4 className="invoice-title">Pre-Pay Before Pickup</h4>
+              <p className="invoice-subtext">
+                {bill.weight !== null
+                  ? 'Intake weight verified at ' + bill.weight + ' kg. Pay now so your Pickup PIN unlocks immediately upon locker delivery.'
+                  : 'Pay now so your Pickup PIN unlocks immediately upon locker delivery.'}
+              </p>
+            </div>
+
+            <div className="invoice-breakdown-box">
+              <div className="breakdown-header">
+                <span className="breakdown-header-title">Amount Summary</span>
+              </div>
+
+              <div className="breakdown-rows-list">
+                <div className="breakdown-row">
+                  <div className="breakdown-item-info">
+                    <span className="breakdown-item-name">{bill.serviceName}</span>
+                    <span className="breakdown-item-sub">
+                      {bill.weight !== null ? bill.weight + ' kg verified' : 'Standard load'}
+                    </span>
+                  </div>
+                  <span className="breakdown-item-amount">₱{bill.baseServiceCost}</span>
+                </div>
+
+                {bill.addons.map(function (addon, idx) {
+                  const qty = Number(addon.quantity || 1);
+                  const addonName = addon.addon_name || addon.label || 'Add-on';
+                  const lineVal = parseFloat(addon.line_total || (Number(addon.unit_price || 0) * qty));
+                  const lineDisplay = !isNaN(lineVal) ? lineVal.toFixed(2) : '0.00';
+                  return (
+                    <div key={addon.id || idx} className="breakdown-row">
+                      <div className="breakdown-item-info">
+                        <span className="breakdown-item-name">{qty}x {addonName}</span>
+                        <span className="breakdown-item-sub">Selected add-on</span>
+                      </div>
+                      <span className="breakdown-item-amount">₱{lineDisplay}</span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="invoice-total-row">
+                <div className="invoice-total-meta">
+                  <span className="invoice-total-label">Total Amount Due</span>
+                </div>
+                <span className="invoice-total-amount">₱{bill.totalAmount}</span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className="prepay-cta-btn"
+              disabled={isInitializingQr}
+              onClick={function () { handleInitCheckoutForMethod('GCASH_ONLINE', false); }}
+            >
+              <CreditCard size={16} />
+              <span>
+                {isInitializingQr
+                  ? 'Preparing Online Checkout...'
+                  : 'Pay Now Online (₱' + bill.totalAmount + ')'}
+              </span>
+            </button>
+          </div>
+        )}
+
+        {/* ------------------------------------------------------------- */}
+        {/* STAGE 3/4: PAID ONLINE CONFIRMATION CARD                      */}
+        {/* ------------------------------------------------------------- */}
+        {showEarlyPaidCard && (
+          <div className="claim-pickup-pass">
+            <div className="claim-success-icon">
+              <CheckCircle2 size={28} />
+            </div>
+
+            <div className="claim-text-center">
+              <h3 className="claim-pass-title">Payment Confirmed</h3>
+              <p className="claim-pass-subtitle">
+                Your bill is paid! Your 6-digit Pickup PIN will appear here once your clean laundry is placed in the locker.
+              </p>
+              {activeOrder.hasFaceScan && (
+                <p className="prepay-face-note">
+                  You can also unlock immediately with Face Scan when your laundry is ready.
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ------------------------------------------------------------- */}
+        {/* STAGE 5: READY FOR PICKUP AT LOCKER (Pre-Pay OR Locker Pay)   */}
         {/* ------------------------------------------------------------- */}
         {currentStep === 5 && !isPaid && (
           <div className="checkout-invoice-card">
@@ -720,23 +1273,34 @@ export function ActiveOrderCard(props) {
                 1. Go to <strong>{activeOrder.stationName || 'the locker'}</strong> (Box #{activeOrder.lockerNumber || '01'}).
               </span>
               <span className="notes-content">
-                2. Tap <strong>Pick Up Laundry</strong> and enter your 6-digit Pickup PIN.
+                2. Tap <strong>Pick Up Laundry</strong> and enter your 6-digit Pickup PIN (or scan your face).
               </span>
-              <span className="notes-content">
-                3. Complete payment on the locker screen to unlock your compartment.
-              </span>
+              {activeOrder.canPrepay && (
+                <span className="notes-content">
+                  3. Pay online below to reveal your Pickup PIN right now, or complete payment on the locker screen.
+                </span>
+              )}
+              {!activeOrder.canPrepay && (
+                <span className="notes-content">
+                  3. Complete payment on the locker screen to unlock your compartment.
+                </span>
+              )}
             </div>
 
-            {!bill.hasPricing ? (
+            {!bill.hasPricing && (
               <div className="specs-note-callout">
                 <span className="notes-content">
                   Billing details are not yet available. Please check the locker screen to view your total.
                 </span>
               </div>
-            ) : (
+            )}
+
+            {bill.hasPricing && (
               <div className="invoice-breakdown-box">
                 <div className="breakdown-header">
-                  <span className="breakdown-header-title">Amount Summary (Pay at the Locker)</span>
+                  <span className="breakdown-header-title">
+                    {activeOrder.canPrepay ? 'Amount Summary' : 'Amount Summary (Pay at the Locker)'}
+                  </span>
                 </div>
 
                 <div className="breakdown-rows-list">
@@ -754,15 +1318,14 @@ export function ActiveOrderCard(props) {
                     const qty = Number(addon.quantity || 1);
                     const addonName = addon.addon_name || addon.label || 'Add-on';
                     const lineVal = parseFloat(addon.line_total || (Number(addon.unit_price || 0) * qty));
+                    const lineDisplay = !isNaN(lineVal) ? lineVal.toFixed(2) : '0.00';
                     return (
                       <div key={addon.id || idx} className="breakdown-row">
                         <div className="breakdown-item-info">
                           <span className="breakdown-item-name">{qty}x {addonName}</span>
                           <span className="breakdown-item-sub">Selected add-on</span>
                         </div>
-                        <span className="breakdown-item-amount">
-                          ₱{!isNaN(lineVal) ? lineVal.toFixed(2) : '0.00'}
-                        </span>
+                        <span className="breakdown-item-amount">₱{lineDisplay}</span>
                       </div>
                     );
                   })}
@@ -770,19 +1333,57 @@ export function ActiveOrderCard(props) {
 
                 <div className="invoice-total-row">
                   <div className="invoice-total-meta">
-                    <span className="invoice-total-label">Total Due at the Locker</span>
+                    <span className="invoice-total-label">
+                      {activeOrder.canPrepay ? 'Total Amount Due' : 'Total Due at the Locker'}
+                    </span>
                   </div>
                   <span className="invoice-total-amount">₱{bill.totalAmount}</span>
                 </div>
+              </div>
+            )}
+
+            {bill.hasPricing && activeOrder.canPrepay && (
+              <div className="prepay-stage5-actions">
+                <button
+                  type="button"
+                  className="prepay-cta-btn"
+                  disabled={isInitializingQr}
+                  onClick={function () { handleInitCheckoutForMethod('GCASH_ONLINE', false); }}
+                >
+                  <CreditCard size={16} />
+                  <span>
+                    {isInitializingQr
+                      ? 'Preparing Online Checkout...'
+                      : 'Pay Now Online (₱' + bill.totalAmount + ')'}
+                  </span>
+                </button>
+                <p className="prepay-helper-text">
+                  You can pay now on your phone to get your Pickup PIN immediately, or pay later at the locker screen.
+                </p>
               </div>
             )}
           </div>
         )}
 
         {/* ------------------------------------------------------------- */}
-        {/* STAGE 5: POST-PAYMENT CLAIM PASS                              */}
+        {/* STAGE 5: POST-PAYMENT CLAIM PASS OR COMPLETED COLLECTION      */}
         {/* ------------------------------------------------------------- */}
-        {currentStep === 5 && isPaid && (
+        {currentStep === 5 && isPaid && isOrderCompleted && (
+          <div className="claim-pickup-pass">
+            <div className="claim-success-icon">
+              <CheckCircle2 size={28} />
+            </div>
+
+            <div className="claim-text-center">
+              <h3 className="claim-pass-title">Laundry Collected</h3>
+              <p className="claim-pass-subtitle">
+                Your laundry from <strong>Locker Box #{activeOrder.lockerNumber || '01'}</strong> has been collected. Thank you for using Grab &apos;n Go!
+              </p>
+            </div>
+          </div>
+        )}
+
+        {currentStep === 5 && isPaid && !isOrderCompleted && (
           <div className="claim-pickup-pass">
             <div className="claim-success-icon">
               <PackageCheck size={28} />
@@ -810,8 +1411,266 @@ export function ActiveOrderCard(props) {
                 <span className="claim-pin-help">
                   Enter PIN on the locker touchscreen to unlock your compartment
                 </span>
+                {activeOrder.hasFaceScan && (
+                  <span className="prepay-face-note">
+                    Or simply scan your face at the locker to unlock immediately — no payment needed.
+                  </span>
+                )}
               </div>
             )}
+
+            {!getPinDigitsList(activeOrder.claimPin) && activeOrder.hasFaceScan && (
+              <p className="prepay-face-note">
+                Scan your face at the locker to unlock immediately — no payment needed.
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* ------------------------------------------------------------- */}
+        {/* ONLINE QRPH PRE-PAYMENT CHECKOUT MODAL                        */}
+        {/* ------------------------------------------------------------- */}
+        {isPrepayOpen && (
+          <div
+            className="prepay-modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            onClick={handleClosePrepayModalClick}
+          >
+            <div
+              className="prepay-modal-card"
+              onClick={function (e) { e.stopPropagation(); }}
+            >
+              <div className="prepay-modal-head">
+                <div>
+                  <span className="prepay-modal-eyebrow">ONLINE CHECKOUT</span>
+                  <h3 className="prepay-modal-title">Order #{activeOrder.id}</h3>
+                </div>
+                <button
+                  type="button"
+                  className="prepay-modal-close"
+                  onClick={handleClosePrepayModalClick}
+                  disabled={isInitializingQr}
+                  aria-label="Close payment window"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="prepay-amount-strip">
+                <div>
+                  <span className="prepay-amount-lbl">Total Due</span>
+                  <div className="prepay-amount-val">₱{prepayAmountDisplay}</div>
+                </div>
+                <div className="prepay-badges-col">
+                  <span className="prepay-qrph-badge">{getCheckoutBadgeText(checkoutMethod)}</span>
+                  {countdownText !== '' && !isQrExpired && (
+                    <span className="prepay-timer-badge">Expires in {countdownText}</span>
+                  )}
+                  {isQrExpired && (
+                    <span className="prepay-expired-badge">Expired</span>
+                  )}
+                </div>
+              </div>
+
+              <div className="prepay-method-tabs" role="tablist" aria-label="Payment method">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={checkoutMethod === 'GCASH_ONLINE'}
+                  disabled={isInitializingQr}
+                  className={
+                    checkoutMethod === 'GCASH_ONLINE'
+                      ? 'prepay-method-tab active'
+                      : 'prepay-method-tab'
+                  }
+                  onClick={function () { handleSelectCheckoutMethodClick('GCASH_ONLINE'); }}
+                >
+                  GCash App
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={checkoutMethod === 'QRPH_GCASH'}
+                  disabled={isInitializingQr}
+                  className={
+                    checkoutMethod === 'QRPH_GCASH'
+                      ? 'prepay-method-tab active'
+                      : 'prepay-method-tab'
+                  }
+                  onClick={function () { handleSelectCheckoutMethodClick('QRPH_GCASH'); }}
+                >
+                  QRPH (Maya / Banks)
+                </button>
+              </div>
+
+              {prepayError !== '' && (
+                <div className="prepay-error-banner" role="alert">
+                  <AlertCircle size={15} />
+                  <span>{prepayError}</span>
+                </div>
+              )}
+
+              {isInitializingQr && (
+                <div className="prepay-loading-box">
+                  <Loader2 size={28} className="prepay-spin" />
+                  <p>
+                    {checkoutMethod === 'GCASH_ONLINE'
+                      ? 'Preparing GCash App payment...'
+                      : 'Generating live QRPH payment code...'}
+                  </p>
+                </div>
+              )}
+
+              {!isInitializingQr && prepayError !== '' && !prepaySession && (
+                <div className="prepay-action-stack">
+                  {checkoutMethod === 'GCASH_ONLINE' && (
+                    <button
+                      type="button"
+                      className="prepay-fallback-btn"
+                      onClick={function () { handleInitCheckoutForMethod('QRPH_GCASH', false); }}
+                    >
+                      <CreditCard size={15} />
+                      <span>Pay with QRPH Instead</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="prepay-cta-btn"
+                    onClick={function () { handleInitCheckoutForMethod(checkoutMethod, true); }}
+                  >
+                    <RefreshCw size={15} />
+                    <span>Try Again</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="prepay-secondary-btn"
+                    onClick={handleClosePrepayModalClick}
+                  >
+                    Close
+                  </button>
+                </div>
+              )}
+
+              {!isInitializingQr && isQrExpired && (
+                <div className="prepay-expired-box">
+                  <p className="prepay-expired-msg">
+                    {checkoutMethod === 'GCASH_ONLINE'
+                      ? 'This GCash checkout session has expired. Generate a fresh link to complete payment.'
+                      : 'This QRPH code has expired. Generate a fresh code to complete payment.'}
+                  </p>
+                  <button
+                    type="button"
+                    className="prepay-cta-btn"
+                    onClick={function () { handleInitCheckoutForMethod(checkoutMethod, true); }}
+                  >
+                    <RefreshCw size={15} />
+                    <span>
+                      {checkoutMethod === 'GCASH_ONLINE'
+                        ? 'Generate New GCash Link'
+                        : 'Generate New QR Code'}
+                    </span>
+                  </button>
+                </div>
+              )}
+
+              {!isInitializingQr &&
+                !isQrExpired &&
+                prepaySession &&
+                checkoutMethod === 'GCASH_ONLINE' &&
+                prepaySession.paymentLink && (
+                  <div className="prepay-qr-body">
+                    <a
+                      href={prepaySession.paymentLink}
+                      className="prepay-deeplink-btn"
+                    >
+                      <ExternalLink size={16} />
+                      <span>Open GCash App to Pay</span>
+                    </a>
+
+                    <p className="prepay-gcash-hint">
+                      You will be redirected to GCash to authorize payment and automatically returned here once done.
+                    </p>
+
+                    <div className="prepay-modal-actions">
+                      <button
+                        type="button"
+                        className="prepay-status-btn"
+                        disabled={isCheckingStatus}
+                        onClick={handleManualStatusCheckClick}
+                      >
+                        <RefreshCw size={14} className={isCheckingStatus ? 'prepay-spin' : ''} />
+                        <span>{isCheckingStatus ? 'Checking...' : 'Check Payment Status'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="prepay-secondary-btn"
+                        onClick={handleClosePrepayModalClick}
+                      >
+                        Close
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+              {!isInitializingQr &&
+                !isQrExpired &&
+                prepaySession &&
+                checkoutMethod === 'QRPH_GCASH' && (
+                  <div className="prepay-qr-body">
+                    {prepaySession.deepLink && (
+                      <a
+                        href={prepaySession.deepLink}
+                        className="prepay-deeplink-btn"
+                      >
+                        <ExternalLink size={16} />
+                        <span>Open GCash App to Pay</span>
+                      </a>
+                    )}
+
+                    {qrDataUrl !== '' && (
+                      <div className="prepay-qr-frame">
+                        <img
+                          src={qrDataUrl}
+                          alt="QRPH Payment Code"
+                          className="prepay-qr-img"
+                        />
+                        <a
+                          href={qrDataUrl}
+                          download="smart-locker-qrph.png"
+                          className="prepay-save-qr-link"
+                        >
+                          <Download size={14} />
+                          <span>Save QR Image</span>
+                        </a>
+                      </div>
+                    )}
+
+                    <p className="prepay-qr-tip">
+                      Open GCash, Maya, or your banking app → Scan QR → Upload QR from Photos.
+                    </p>
+
+                    <div className="prepay-modal-actions">
+                      <button
+                        type="button"
+                        className="prepay-status-btn"
+                        disabled={isCheckingStatus}
+                        onClick={handleManualStatusCheckClick}
+                      >
+                        <RefreshCw size={14} className={isCheckingStatus ? 'prepay-spin' : ''} />
+                        <span>{isCheckingStatus ? 'Checking...' : 'Check Payment Status'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="prepay-secondary-btn"
+                        onClick={handleClosePrepayModalClick}
+                      >
+                        Close
+                      </button>
+                    </div>
+                  </div>
+                )}
+            </div>
           </div>
         )}
 

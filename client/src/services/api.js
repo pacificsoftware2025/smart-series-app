@@ -344,16 +344,16 @@ export async function unbindLockerStation(stationId, operatorId) {
 /**
  * 2. Login Endpoint (Operator Authentication)
  * Route: POST /api/auth/login
- * Body: { email, password }
+ * Body: { username, password }
  * Response: { success: true, message: "Login successful", operator, token }
  */
-export async function loginOperator(email, password) {
+export async function loginOperator(username, password) {
   let res;
   try {
     res = await apiFetch(`${BASE_URL}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: email, password: password }),
+      body: JSON.stringify({ username: username, password: password }),
     });
   } catch (netErr) {
     throw new Error('Network error: Unable to connect to server. Please check your internet connection.');
@@ -367,7 +367,7 @@ export async function loginOperator(email, password) {
   }
 
   if (!res.ok) {
-    let errorMsg = 'Invalid email or password';
+    let errorMsg = 'Invalid username or password';
     if (data && data.message) {
       errorMsg = data.message;
     } else {
@@ -924,12 +924,20 @@ export async function saveOperatorPricing(operatorId, pricingPayload) {
 /**
  * Fetches a single order by ID for live customer QR tracking (GET /api/orders/:id).
  */
-export async function fetchOrderById(orderId) {
+export async function fetchOrderById(orderId, trackingToken = '') {
   if (!orderId) {
     return null;
   }
 
-  const res = await apiFetch(`${BASE_URL}/orders/${encodeURIComponent(orderId)}`);
+  const cleanToken = String(trackingToken || '').trim();
+  let res;
+  if (cleanToken) {
+    const publicUrl = `${BASE_URL}/orders/${encodeURIComponent(orderId)}?t=${encodeURIComponent(cleanToken)}`;
+    res = await fetch(publicUrl);
+  } else {
+    res = await apiFetch(`${BASE_URL}/orders/${encodeURIComponent(orderId)}`);
+  }
+
   if (res.status === 404) {
     return null;
   }
@@ -953,6 +961,83 @@ export async function fetchOrderById(orderId) {
     return data.data;
   }
   return null;
+}
+
+/**
+ * Initiates or refreshes a live V5Pay checkout (GCASH_ONLINE or QRPH_GCASH) for the public QR Tracker.
+ * Uses plain fetch (without operator/rider JWT) authenticated by per-order trackingToken.
+ */
+export async function initPublicOrderPayment(orderId, trackingToken, optionsOrForceRefresh = false) {
+  let forceRefresh = false;
+  let productType = 'QRPH_GCASH';
+  let redirectUrl = '';
+
+  if (typeof optionsOrForceRefresh === 'boolean') {
+    forceRefresh = optionsOrForceRefresh;
+  } else if (optionsOrForceRefresh && typeof optionsOrForceRefresh === 'object') {
+    forceRefresh = Boolean(optionsOrForceRefresh.forceRefresh);
+    if (optionsOrForceRefresh.productType) {
+      productType = String(optionsOrForceRefresh.productType).trim();
+    }
+    if (optionsOrForceRefresh.redirectUrl) {
+      redirectUrl = String(optionsOrForceRefresh.redirectUrl).trim();
+    }
+  }
+
+  const url = `${BASE_URL}/orders/${encodeURIComponent(orderId)}/public-payment/init`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      trackingToken: String(trackingToken || '').trim(),
+      forceRefresh,
+      productType,
+      redirectUrl,
+    }),
+  });
+
+  let data = {};
+  try {
+    data = await res.json();
+  } catch (err) {
+    data = {};
+  }
+
+  if (!res.ok) {
+    let errMsg = 'Failed to initiate online payment.';
+    if (data && data.message) {
+      errMsg = data.message;
+    }
+    throw new Error(errMsg);
+  }
+
+  return data.data;
+}
+
+/**
+ * Polls V5Pay payment status for a public QR Tracker order using its tracking token.
+ */
+export async function pollPublicOrderPaymentStatus(orderId, trackingToken) {
+  const cleanToken = String(trackingToken || '').trim();
+  const url = `${BASE_URL}/orders/${encodeURIComponent(orderId)}/public-payment/status?t=${encodeURIComponent(cleanToken)}`;
+  const res = await fetch(url);
+
+  let data = {};
+  try {
+    data = await res.json();
+  } catch (err) {
+    data = {};
+  }
+
+  if (!res.ok) {
+    let errMsg = 'Failed to check online payment status.';
+    if (data && data.message) {
+      errMsg = data.message;
+    }
+    throw new Error(errMsg);
+  }
+
+  return data.data;
 }
 
 /**
@@ -1195,5 +1280,97 @@ export async function fetchOperatorPaymentRecords(filters = {}) {
     },
     records: Array.isArray(data.records) ? data.records : [],
   };
+}
+
+// -----------------------------------------------------------------------------
+// IDLE MEDIA & ADVERTISEMENTS API
+// -----------------------------------------------------------------------------
+
+export function resolveServerMediaUrl(mediaUrl) {
+  const raw = String(mediaUrl || '').trim();
+  if (!raw) return '';
+  if (raw.startsWith('http://') || raw.startsWith('https://')) {
+    return raw;
+  }
+  const serverOrigin = String(BASE_URL || '').replace(/\/api\/?$/, '');
+  if (raw.startsWith('/')) {
+    return `${serverOrigin}${raw}`;
+  }
+  return `${serverOrigin}/${raw}`;
+}
+
+export async function fetchOperatorMediaAds(stationId = '') {
+  const params = new URLSearchParams();
+  if (stationId) params.set('stationId', String(stationId).trim());
+  const qs = params.toString();
+  const url = qs ? `${BASE_URL}/media?${qs}` : `${BASE_URL}/media`;
+  const res = await apiFetch(url);
+  const data = await parsePaymentApiJson(res, 'Failed to load media advertisements.');
+  return Array.isArray(data.media) ? data.media : [];
+}
+
+export async function uploadOperatorMediaAd({
+  file,
+  title,
+  stationId = '',
+  displayDurationSec = 8,
+  sortOrder = 0,
+  isActive = true,
+}) {
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('title', String(title || '').trim());
+  if (stationId) {
+    formData.append('stationId', String(stationId).trim());
+  }
+  formData.append('displayDurationSec', String(displayDurationSec || 8));
+  formData.append('sortOrder', String(sortOrder || 0));
+  formData.append('isActive', String(Boolean(isActive)));
+
+  const res = await apiFetch(`${BASE_URL}/media`, {
+    method: 'POST',
+    body: formData,
+  });
+  const data = await parsePaymentApiJson(res, 'Failed to upload media.');
+  return data.item;
+}
+
+export async function updateOperatorMediaAd(id, payload) {
+  const res = await apiFetch(`${BASE_URL}/media/${encodeURIComponent(String(id))}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await parsePaymentApiJson(res, 'Failed to update media.');
+  return data.item;
+}
+
+export async function deleteOperatorMediaAd(id) {
+  const res = await apiFetch(`${BASE_URL}/media/${encodeURIComponent(String(id))}`, {
+    method: 'DELETE',
+  });
+  return await parsePaymentApiJson(res, 'Failed to delete media.');
+}
+
+// -----------------------------------------------------------------------------
+// OPERATOR ANALYTICS OVERVIEW API
+// -----------------------------------------------------------------------------
+
+export async function fetchOperatorAnalyticsOverview({
+  days = 7,
+  month = '',
+  stationId = 'ALL',
+} = {}) {
+  const params = new URLSearchParams();
+  params.set('days', String(days === 30 ? 30 : 7));
+  if (month) {
+    params.set('month', String(month).trim());
+  }
+  if (stationId) {
+    params.set('stationId', String(stationId).trim());
+  }
+  const res = await apiFetch(`${BASE_URL}/orders/analytics/overview?${params.toString()}`);
+  const payload = await parsePaymentApiJson(res, 'Failed to load analytics overview.');
+  return payload.data;
 }
 
