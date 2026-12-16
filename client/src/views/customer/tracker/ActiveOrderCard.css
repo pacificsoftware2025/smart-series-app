@@ -1240,3 +1240,37 @@
   background: linear-gradient(135deg, #047857, #065f46);
   transform: translateY(-1px);
 }
+
+.tracker-qr-warning-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  background-color: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 8px;
+  padding: 0.625rem 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: #92400e;
+}
+
+.tracker-qr-warning-icon {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: #b45309;
+}
+
+.tracker-powered-footer {
+  display: flex;
+  justify-content: center;
+  padding: 0.75rem 0 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--slate-500, #64748b);
+}
+
+.tracker-powered-brand {
+  font-weight: 800;
+  color: var(--slate-900, #0f172a);
+}

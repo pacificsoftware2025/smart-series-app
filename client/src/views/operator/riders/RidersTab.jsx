@@ -1,6 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { Truck, Plus, RefreshCw, Copy, X } from 'lucide-react';
-import { fetchFleetRiders, createRiderAccountByOperator } from '../../../services/api';
+import { Truck, Plus, RefreshCw, Copy, X, KeyRound, Trash2 } from 'lucide-react';
+import {
+  fetchFleetRiders,
+  createRiderAccountByOperator,
+  updateRiderPasswordByOperator,
+  removeRiderByOperator,
+} from '../../../services/api';
 import './RidersTab.css';
 
 function formatDateTime(value) {
@@ -49,14 +54,26 @@ export function RidersTab() {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [vehiclePlate, setVehiclePlate] = useState('');
-  const [assignedRoute, setAssignedRoute] = useState('Metro Central Route');
+  const [assignedRoute, setAssignedRoute] = useState('');
   const [showPassword, setShowPassword] = useState(true);
   const [formError, setFormError] = useState('');
   const [isCreating, setIsCreating] = useState(false);
 
-  // Copyable credentials banner after creating a rider
+  // Copyable credentials banner after creating or resetting password for a rider
   const [createdRiderCreds, setCreatedRiderCreds] = useState(null);
   const [copiedCreds, setCopiedCreds] = useState(false);
+
+  // Change Password Modal state
+  const [pwModalRider, setPwModalRider] = useState(null);
+  const [newRiderPassword, setNewRiderPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(true);
+  const [pwFormError, setPwFormError] = useState('');
+  const [isUpdatingPw, setIsUpdatingPw] = useState(false);
+
+  // Remove Rider Modal state
+  const [removeTargetRider, setRemoveTargetRider] = useState(null);
+  const [removeError, setRemoveError] = useState('');
+  const [isRemoving, setIsRemoving] = useState(false);
 
   async function loadRiders() {
     setIsLoading(true);
@@ -82,7 +99,7 @@ export function RidersTab() {
     setPhone('');
     setPassword(generateRiderPassword());
     setVehiclePlate('');
-    setAssignedRoute('Metro Central Route');
+    setAssignedRoute('');
     setShowPassword(true);
     setFormError('');
     setModalOpen(true);
@@ -122,6 +139,9 @@ export function RidersTab() {
       });
 
       setCreatedRiderCreds({
+        tag: 'RIDER ACCOUNT CREATED',
+        title: 'Share these credentials with your rider',
+        pwLabel: 'Temporary Password',
         name: createdRider.name,
         email: createdRider.email,
         password: password,
@@ -156,6 +176,87 @@ export function RidersTab() {
     }
   }
 
+  function handleOpenPwModal(rider) {
+    setPwModalRider(rider);
+    setNewRiderPassword(generateRiderPassword());
+    setShowNewPassword(true);
+    setPwFormError('');
+  }
+
+  function handleClosePwModal() {
+    if (isUpdatingPw) {
+      return;
+    }
+    setPwModalRider(null);
+    setPwFormError('');
+  }
+
+  async function handlePwSubmit(event) {
+    event.preventDefault();
+    if (!pwModalRider) {
+      return;
+    }
+    setPwFormError('');
+
+    if (!newRiderPassword || newRiderPassword.length < 6) {
+      setPwFormError('New password must be at least 6 characters long.');
+      return;
+    }
+
+    setIsUpdatingPw(true);
+    try {
+      const updated = await updateRiderPasswordByOperator(pwModalRider.id, newRiderPassword);
+      setCreatedRiderCreds({
+        tag: 'RIDER PASSWORD UPDATED',
+        title: 'Share the new login password with your rider',
+        pwLabel: 'New Password',
+        name: updated.name,
+        email: updated.email,
+        password: newRiderPassword,
+        vehiclePlate: updated.vehiclePlate || pwModalRider.vehiclePlate || '—',
+      });
+      setCopiedCreds(false);
+      setPwModalRider(null);
+    } catch (err) {
+      setPwFormError(err.message);
+    } finally {
+      setIsUpdatingPw(false);
+    }
+  }
+
+  function handleOpenRemoveModal(rider) {
+    setRemoveTargetRider(rider);
+    setRemoveError('');
+  }
+
+  function handleCloseRemoveModal() {
+    if (isRemoving) {
+      return;
+    }
+    setRemoveTargetRider(null);
+    setRemoveError('');
+  }
+
+  async function handleConfirmRemove() {
+    if (!removeTargetRider) {
+      return;
+    }
+    setRemoveError('');
+    setIsRemoving(true);
+    try {
+      await removeRiderByOperator(removeTargetRider.id);
+      if (createdRiderCreds && createdRiderCreds.email === removeTargetRider.email) {
+        setCreatedRiderCreds(null);
+      }
+      setRemoveTargetRider(null);
+      await loadRiders();
+    } catch (err) {
+      setRemoveError(err.message);
+    } finally {
+      setIsRemoving(false);
+    }
+  }
+
   function getPasswordInputType() {
     if (showPassword) {
       return 'text';
@@ -175,6 +276,34 @@ export function RidersTab() {
       return 'Creating Rider...';
     }
     return 'Create Rider Account';
+  }
+
+  function getNewPwInputType() {
+    if (showNewPassword) {
+      return 'text';
+    }
+    return 'password';
+  }
+
+  function getNewPwShowHideText() {
+    if (showNewPassword) {
+      return 'Hide';
+    }
+    return 'Show';
+  }
+
+  function getSavePwBtnText() {
+    if (isUpdatingPw) {
+      return 'Updating...';
+    }
+    return 'Save Password';
+  }
+
+  function getRemoveBtnText() {
+    if (isRemoving) {
+      return 'Removing...';
+    }
+    return 'Remove Rider';
   }
 
   function getCopyBtnText() {
@@ -219,8 +348,8 @@ export function RidersTab() {
         <div className="riders-creds-banner">
           <div className="riders-creds-top">
             <div>
-              <span className="riders-creds-tag">RIDER ACCOUNT CREATED</span>
-              <h3 className="riders-creds-title">Share these credentials with your rider</h3>
+              <span className="riders-creds-tag">{createdRiderCreds.tag || 'RIDER ACCOUNT CREATED'}</span>
+              <h3 className="riders-creds-title">{createdRiderCreds.title || 'Share these credentials with your rider'}</h3>
             </div>
             <div className="riders-creds-actions">
               <button
@@ -251,7 +380,7 @@ export function RidersTab() {
               <span className="riders-cred-val mono">{createdRiderCreds.email}</span>
             </div>
             <div className="riders-cred-item">
-              <span className="riders-cred-key">Temporary Password</span>
+              <span className="riders-cred-key">{createdRiderCreds.pwLabel || 'Temporary Password'}</span>
               <span className="riders-cred-val mono">{createdRiderCreds.password}</span>
             </div>
           </div>
@@ -288,6 +417,7 @@ export function RidersTab() {
                   <th>Assigned Route</th>
                   <th>Status</th>
                   <th>Last Login</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -319,6 +449,26 @@ export function RidersTab() {
                         </span>
                       </td>
                       <td className="cell-date">{formatDateTime(r.lastLoginAt)}</td>
+                      <td>
+                        <div className="riders-row-actions">
+                          <button
+                            type="button"
+                            className="riders-action-btn"
+                            onClick={function () { handleOpenPwModal(r); }}
+                          >
+                            <KeyRound size={13} />
+                            <span>Password</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="riders-action-btn is-danger"
+                            onClick={function () { handleOpenRemoveModal(r); }}
+                          >
+                            <Trash2 size={13} />
+                            <span>Remove</span>
+                          </button>
+                        </div>
+                      </td>
                     </tr>
                   );
                 })}
@@ -364,7 +514,7 @@ export function RidersTab() {
                   id="rider-name"
                   type="text"
                   className="riders-form-input"
-                  placeholder="e.g. Marco Valdes"
+                  placeholder="Full Name"
                   value={name}
                   onChange={function (e) { setName(e.target.value); }}
                 />
@@ -376,7 +526,7 @@ export function RidersTab() {
                   id="rider-email"
                   type="email"
                   className="riders-form-input"
-                  placeholder="rider@smartlocker.ph"
+                  placeholder="Email Address"
                   value={email}
                   onChange={function (e) { setEmail(e.target.value); }}
                 />
@@ -389,7 +539,7 @@ export function RidersTab() {
                     id="rider-phone"
                     type="text"
                     className="riders-form-input"
-                    placeholder="+639185557788"
+                    placeholder="Phone (Optional)"
                     value={phone}
                     onChange={function (e) { setPhone(e.target.value); }}
                   />
@@ -401,7 +551,7 @@ export function RidersTab() {
                     id="rider-plate"
                     type="text"
                     className="riders-form-input"
-                    placeholder="Van #04 (ABC-1234)"
+                    placeholder="Vehicle Plate"
                     value={vehiclePlate}
                     onChange={function (e) { setVehiclePlate(e.target.value); }}
                   />
@@ -414,7 +564,7 @@ export function RidersTab() {
                   id="rider-route"
                   type="text"
                   className="riders-form-input"
-                  placeholder="Metro Central Route"
+                  placeholder="Assigned Route"
                   value={assignedRoute}
                   onChange={function (e) { setAssignedRoute(e.target.value); }}
                 />
@@ -436,7 +586,7 @@ export function RidersTab() {
                     id="rider-password"
                     type={getPasswordInputType()}
                     className="riders-form-input"
-                    placeholder="Minimum 6 characters"
+                    placeholder="Temporary Password"
                     value={password}
                     onChange={function (e) { setPassword(e.target.value); }}
                   />
@@ -467,6 +617,145 @@ export function RidersTab() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {pwModalRider && (
+        <div className="riders-modal-backdrop" role="dialog" aria-modal="true">
+          <div className="riders-modal-panel">
+            <div className="riders-modal-header">
+              <div className="riders-modal-title-wrap">
+                <KeyRound size={18} color="#ea580c" />
+                <div>
+                  <h3 className="riders-modal-title">Change Rider Password</h3>
+                  <p className="riders-modal-sub">
+                    {pwModalRider.name} ({pwModalRider.email})
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="riders-dismiss-btn"
+                onClick={handleClosePwModal}
+                aria-label="Close password modal"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {pwFormError !== '' && (
+              <div className="riders-modal-error" role="alert">
+                {pwFormError}
+              </div>
+            )}
+
+            <form onSubmit={handlePwSubmit} className="riders-modal-form">
+              <div className="riders-form-field">
+                <div className="riders-label-row">
+                  <label className="riders-form-label" htmlFor="rider-new-pw">New Password</label>
+                  <button
+                    type="button"
+                    className="riders-gen-btn"
+                    onClick={function () { setNewRiderPassword(generateRiderPassword()); }}
+                  >
+                    Generate Password
+                  </button>
+                </div>
+                <div className="riders-pw-row">
+                  <input
+                    id="rider-new-pw"
+                    type={getNewPwInputType()}
+                    className="riders-form-input"
+                    placeholder="Temporary Password"
+                    value={newRiderPassword}
+                    onChange={function (e) { setNewRiderPassword(e.target.value); }}
+                  />
+                  <button
+                    type="button"
+                    className="riders-vis-btn"
+                    onClick={function () { setShowNewPassword(!showNewPassword); }}
+                  >
+                    {getNewPwShowHideText()}
+                  </button>
+                </div>
+              </div>
+
+              <div className="riders-modal-footer">
+                <button
+                  type="button"
+                  className="riders-secondary-btn"
+                  onClick={handleClosePwModal}
+                  disabled={isUpdatingPw}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="riders-primary-btn"
+                  disabled={isUpdatingPw}
+                >
+                  {getSavePwBtnText()}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {removeTargetRider && (
+        <div className="riders-modal-backdrop" role="dialog" aria-modal="true">
+          <div className="riders-modal-panel riders-confirm-panel">
+            <div className="riders-modal-header">
+              <div className="riders-modal-title-wrap">
+                <Trash2 size={18} color="#dc2626" />
+                <div>
+                  <h3 className="riders-modal-title">Remove Rider</h3>
+                  <p className="riders-modal-sub">
+                    {removeTargetRider.name} ({removeTargetRider.email})
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="riders-dismiss-btn"
+                onClick={handleCloseRemoveModal}
+                aria-label="Close remove modal"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {removeError !== '' && (
+              <div className="riders-modal-error" role="alert">
+                {removeError}
+              </div>
+            )}
+
+            <div className="riders-confirm-body">
+              <p className="riders-confirm-text">
+                Are you sure you want to remove <strong>{removeTargetRider.name}</strong>? This rider will no longer be able to sign in to the delivery portal.
+              </p>
+            </div>
+
+            <div className="riders-modal-footer">
+              <button
+                type="button"
+                className="riders-secondary-btn"
+                onClick={handleCloseRemoveModal}
+                disabled={isRemoving}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="riders-danger-btn"
+                onClick={handleConfirmRemove}
+                disabled={isRemoving}
+              >
+                {getRemoveBtnText()}
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -15,19 +15,24 @@ import {
   RotateCw,
   Plus,
   Loader2,
-  Link2,
   Waves,
   Tag,
   Check,
-  Truck
+  Truck,
+  Eye,
+  X,
+  CreditCard,
+  Copy
 } from 'lucide-react';
 import { WashingBillingTab } from './intake/WashingBillingTab';
 import { InWashTab } from './inwash/InWashTab';
 import { LockerMonitoringTab } from './hardware/LockerMonitoringTab';
-import { LaundryLockerBindingTab } from './binding/LaundryLockerBindingTab';
 import { ServicePricingTab } from './pricing/ServicePricingTab';
 import { RidersTab } from './riders/RidersTab';
-import { fetchOrders, fetchStationCompartments, fetchLockerStations } from '../../services/api';
+import { MerchantManagementTab } from './payments/MerchantManagementTab';
+import { MachinePaymentsTab } from './payments/MachinePaymentsTab';
+import { PaymentRecordTab } from './payments/PaymentRecordTab';
+import { fetchOrdersWithMeta, fetchStationCompartments, fetchLockerStations } from '../../services/api';
 import './OperatorView.css';
 
 // Helper to format ISO timestamp into readable string
@@ -47,23 +52,119 @@ function formatOrderDate(dateStr) {
   }
 }
 
+// Converts an ISO timestamp into local YYYY-MM-DD key matching <input type="date">
+function toLocalDateKey(dateStr) {
+  if (!dateStr) return '';
+  try {
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return '';
+    const yr = d.getFullYear();
+    const mo = String(d.getMonth() + 1).padStart(2, '0');
+    const dy = String(d.getDate()).padStart(2, '0');
+    return yr + '-' + mo + '-' + dy;
+  } catch (err) {
+    return '';
+  }
+}
+
+// Maps order status to numeric lifecycle step (1..6)
+function getOrderStepIndex(status) {
+  switch (status) {
+    case 'dropped_off':
+      return 1;
+    case 'in_transit':
+      return 2;
+    case 'in_wash':
+      return 3;
+    case 'ready_for_delivery':
+      return 4;
+    case 'ready_for_pickup':
+      return 5;
+    case 'completed':
+      return 6;
+    default:
+      return 1;
+  }
+}
+
+// Builds the 6-stage process timeline strictly from live order timestamps
+function buildOrderTimeline(order) {
+  if (!order) {
+    return [];
+  }
+
+  const currentStep = getOrderStepIndex(order.status);
+  const stages = [
+    {
+      step: 1,
+      title: 'Dropped Off',
+      timestamp: order.created_at,
+    },
+    {
+      step: 2,
+      title: 'In Transit',
+      timestamp: order.collected_at,
+    },
+    {
+      step: 3,
+      title: 'In Wash',
+      timestamp: order.in_wash_at,
+    },
+    {
+      step: 4,
+      title: 'For Delivery',
+      timestamp: order.ready_for_delivery_at,
+    },
+    {
+      step: 5,
+      title: 'Ready to Claim',
+      timestamp: order.delivered_at,
+    },
+    {
+      step: 6,
+      title: 'Completed',
+      timestamp: order.completed_at,
+    },
+  ];
+
+  return stages.map(function (st) {
+    let stageState = 'pending';
+    let timeText = 'Pending';
+
+    if (st.timestamp) {
+      stageState = 'recorded';
+      timeText = formatOrderDate(st.timestamp);
+    } else if (currentStep > st.step || (currentStep === st.step && st.step !== 1)) {
+      stageState = 'legacy';
+      timeText = 'Not recorded';
+    }
+
+    return {
+      step: st.step,
+      title: st.title,
+      stageState: stageState,
+      timeText: timeText,
+    };
+  });
+}
+
 // Maps backend order status to clean presentation label
 function formatStatusLabel(status) {
   switch (status) {
     case 'dropped_off':
-      return 'Pending for Pickup';
+      return 'Dropped Off';
     case 'in_transit':
       return 'In Transit';
     case 'in_wash':
       return 'In Wash';
     case 'ready_for_delivery':
-      return 'Ready for Delivery';
+      return 'For Delivery';
     case 'ready_for_pickup':
-      return 'Ready for Pickup';
+      return 'Ready to Claim';
     case 'completed':
       return 'Completed';
     default:
-      return status ? status.replace(/_/g, ' ') : 'Pending';
+      return status ? status.replace(/_/g, ' ') : '—';
   }
 }
 
@@ -80,19 +181,101 @@ export function OperatorView() {
   const logout = auth.logout;
   const updateOrderStatus = auth.updateOrderStatus;
 
-  // Active view: 'dashboard' | 'washing' | 'lockers'
+  // Active view & collapsible Merchant Management dropdown state
   const [activeNav, setActiveNav] = useState('dashboard');
+  const [isMerchantMenuOpen, setIsMerchantMenuOpen] = useState(false);
+
+  useEffect(function () {
+    if (
+      activeNav === 'merchants' ||
+      activeNav === 'machine_payments' ||
+      activeNav === 'payment_records'
+    ) {
+      setIsMerchantMenuOpen(true);
+    }
+  }, [activeNav]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [tableFilter, setTableFilter] = useState('all'); // 'all' | 'pending_pickup' | 'in_wash' | 'completed'
+  const [dateFilter, setDateFilter] = useState('');
+  const [tableFilter, setTableFilter] = useState('all'); // 'all' | 'dropped_off' | 'in_transit' | 'in_wash' | 'ready_for_delivery' | 'ready_for_pickup' | 'completed'
+  const [selectedOrderId, setSelectedOrderId] = useState(null);
 
   // Live state from API (stations resolved dynamically via locker_stations.operator_id)
   const [ordersList, setOrdersList] = useState([]);
+  const [smsGatewayEnabled, setSmsGatewayEnabled] = useState(false);
+  const [copiedOrderKey, setCopiedOrderKey] = useState('');
+  const copyTimerRef = useRef(null);
   const [compartmentsList, setCompartmentsList] = useState([]);
   const [fleetStations, setFleetStations] = useState([]);
   const [activeStationId, setActiveStationId] = useState('');
   const [isStationMenuOpen, setIsStationMenuOpen] = useState(false);
   const stationMenuRef = useRef(null);
   const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(function () {
+    return function () {
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  async function handleCopyText(text, key) {
+    if (!text) return;
+    let copied = false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(String(text));
+        copied = true;
+      }
+    } catch (clipErr) {
+      copied = false;
+    }
+
+    if (!copied) {
+      try {
+        const tempInput = document.createElement('textarea');
+        tempInput.value = String(text);
+        tempInput.style.position = 'fixed';
+        tempInput.style.opacity = '0';
+        document.body.appendChild(tempInput);
+        tempInput.select();
+        document.execCommand('copy');
+        document.body.removeChild(tempInput);
+        copied = true;
+      } catch (fallbackErr) {
+        copied = false;
+      }
+    }
+
+    if (copied) {
+      setCopiedOrderKey(key);
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = setTimeout(function () {
+        setCopiedOrderKey('');
+      }, 2000);
+    }
+  }
+
+  function buildManualPickupMessage(order) {
+    if (!order) return '';
+    const boxNum = order.pickup_box_number || order.compartment_number || '—';
+    const stationLabel = order.station_name || order.station_id || 'Smart Locker';
+    const customer = order.customer_name || 'Customer';
+    return (
+      'Hi ' +
+      customer +
+      ', your laundry (' +
+      order.id +
+      ') is ready to claim at ' +
+      stationLabel +
+      ', Box #' +
+      boxNum +
+      '. Pickup PIN: ' +
+      order.claim_pin
+    );
+  }
 
   // Close custom station dropdown when clicking outside
   useEffect(function () {
@@ -118,14 +301,15 @@ export function OperatorView() {
       }
 
       const results = await Promise.all([
-        fetchOrders(null, currentOpId),
+        fetchOrdersWithMeta(null, currentOpId),
         fetchLockerStations(currentOpId),
       ]);
-      const orders = results[0];
+      const orderPayload = results[0];
       const stations = results[1];
 
-      if (Array.isArray(orders)) {
-        setOrdersList(orders);
+      if (orderPayload && Array.isArray(orderPayload.orders)) {
+        setOrdersList(orderPayload.orders);
+        setSmsGatewayEnabled(Boolean(orderPayload.smsGatewayEnabled));
       }
 
       if (Array.isArray(stations) && stations.length > 0) {
@@ -205,7 +389,6 @@ export function OperatorView() {
   }
 
   // Dynamic order counts from live database (scoped to selected station or All)
-  let pendingPickupCount = 0;
   let inTransitCount = 0;
   let inWashCount = 0;
   let completedCount = 0;
@@ -214,7 +397,6 @@ export function OperatorView() {
 
   for (let i = 0; i < scopedOrders.length; i++) {
     const o = scopedOrders[i];
-    if (o.status === 'dropped_off') pendingPickupCount++;
     if (o.status === 'in_transit') inTransitCount++;
     if (o.status === 'in_wash') inWashCount++;
     if (o.status === 'completed') completedCount++;
@@ -229,6 +411,31 @@ export function OperatorView() {
   const activeOrdersCount = scopedOrders.filter(function (o) {
     return o.status !== 'completed';
   }).length;
+
+  // Orders scoped to selected date filter (used by Orders Table tabs & rows)
+  let dateScopedOrders = scopedOrders;
+  if (dateFilter !== '') {
+    dateScopedOrders = scopedOrders.filter(function (o) {
+      return toLocalDateKey(o.created_at) === dateFilter;
+    });
+  }
+
+  let tabDroppedOffCount = 0;
+  let tabInTransitCount = 0;
+  let tabInWashCount = 0;
+  let tabForDeliveryCount = 0;
+  let tabReadyToClaimCount = 0;
+  let tabCompletedCount = 0;
+
+  for (let t = 0; t < dateScopedOrders.length; t++) {
+    const ord = dateScopedOrders[t];
+    if (ord.status === 'dropped_off') tabDroppedOffCount++;
+    if (ord.status === 'in_transit') tabInTransitCount++;
+    if (ord.status === 'in_wash') tabInWashCount++;
+    if (ord.status === 'ready_for_delivery') tabForDeliveryCount++;
+    if (ord.status === 'ready_for_pickup') tabReadyToClaimCount++;
+    if (ord.status === 'completed') tabCompletedCount++;
+  }
 
   let totalFleetDoors = 0;
   for (let f = 0; f < fleetStations.length; f += 1) {
@@ -285,7 +492,7 @@ export function OperatorView() {
       return 'order-status-badge badge-amber';
     }
     if (status === 'ready_for_delivery') {
-      return 'order-status-badge badge-orange';
+      return 'order-status-badge badge-teal';
     }
     if (status === 'ready_for_pickup') {
       return 'order-status-badge badge-orange';
@@ -331,11 +538,7 @@ export function OperatorView() {
   }
 
   function handleLockerCardClick() {
-    if (hasBoundStation) {
-      setActiveNav('lockers');
-    } else {
-      setActiveNav('binding');
-    }
+    setActiveNav('lockers');
   }
 
   function getLockerBadgeClass() {
@@ -360,25 +563,37 @@ export function OperatorView() {
     }
   }
 
-  // Filter recent orders based on selected station, search & tab
-  const filteredOrders = scopedOrders.filter(function (order) {
+  // Filter recent orders based on selected station, date, search & tab
+  const filteredOrders = dateScopedOrders.filter(function (order) {
     if (searchQuery && searchQuery.trim() !== '') {
       const q = searchQuery.toLowerCase();
       const matchId = order.id ? order.id.toLowerCase().indexOf(q) !== -1 : false;
       const matchCust = order.customer_name ? order.customer_name.toLowerCase().indexOf(q) !== -1 : false;
-      const boxStr = String(order.dropoff_box_number || order.compartment_number || '');
+      const boxStr = String(order.pickup_box_number || order.dropoff_box_number || order.compartment_number || '');
       const matchBox = boxStr.indexOf(q) !== -1;
       if (!matchId && !matchCust && !matchBox) {
         return false;
       }
     }
 
-    if (tableFilter === 'pending_pickup') {
+    if (tableFilter === 'dropped_off') {
       return order.status === 'dropped_off';
+    }
+
+    if (tableFilter === 'in_transit') {
+      return order.status === 'in_transit';
     }
 
     if (tableFilter === 'in_wash') {
       return order.status === 'in_wash';
+    }
+
+    if (tableFilter === 'ready_for_delivery') {
+      return order.status === 'ready_for_delivery';
+    }
+
+    if (tableFilter === 'ready_for_pickup') {
+      return order.status === 'ready_for_pickup';
     }
 
     if (tableFilter === 'completed') {
@@ -471,15 +686,6 @@ export function OperatorView() {
 
           <button
             type="button"
-            onClick={function () { setActiveNav('binding'); }}
-            className={getNavLinkClass('binding')}
-          >
-            <Link2 size={16} />
-            <span>Laundry Locker Binding</span>
-          </button>
-
-          <button
-            type="button"
             onClick={function () { setActiveNav('pricing'); }}
             className={getNavLinkClass('pricing')}
           >
@@ -495,6 +701,78 @@ export function OperatorView() {
             <Truck size={16} />
             <span>Riders</span>
           </button>
+
+          {/* Collapsible Merchant Management Dropdown Group */}
+          <div className="sidebar-nav-group">
+            {(function () {
+              const isGroupActive =
+                activeNav === 'merchants' ||
+                activeNav === 'machine_payments' ||
+                activeNav === 'payment_records';
+              let groupBtnClass = 'sidebar-nav-item';
+              if (isGroupActive) {
+                groupBtnClass = 'sidebar-nav-item is-group-active';
+              }
+              return (
+                <button
+                  type="button"
+                  aria-expanded={isMerchantMenuOpen}
+                  onClick={function () { setIsMerchantMenuOpen(!isMerchantMenuOpen); }}
+                  className={groupBtnClass}
+                >
+                  <CreditCard size={16} />
+                  <span>Merchant Management</span>
+                  <span
+                    className={
+                      isMerchantMenuOpen
+                        ? 'sidebar-nav-chevron is-open'
+                        : 'sidebar-nav-chevron'
+                    }
+                  >
+                    <ChevronDown size={14} />
+                  </span>
+                </button>
+              );
+            })()}
+
+            {isMerchantMenuOpen && (
+              <div className="sidebar-nav-sublist">
+                <button
+                  type="button"
+                  onClick={function () { setActiveNav('merchants'); }}
+                  className={
+                    activeNav === 'merchants'
+                      ? 'sidebar-subnav-item active'
+                      : 'sidebar-subnav-item'
+                  }
+                >
+                  <span>Payment Configuration</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={function () { setActiveNav('machine_payments'); }}
+                  className={
+                    activeNav === 'machine_payments'
+                      ? 'sidebar-subnav-item active'
+                      : 'sidebar-subnav-item'
+                  }
+                >
+                  <span>Locker ePayment</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={function () { setActiveNav('payment_records'); }}
+                  className={
+                    activeNav === 'payment_records'
+                      ? 'sidebar-subnav-item active'
+                      : 'sidebar-subnav-item'
+                  }
+                >
+                  <span>Payment Record</span>
+                </button>
+              </div>
+            )}
+          </div>
 
         </nav>
 
@@ -521,12 +799,17 @@ export function OperatorView() {
       {/* --------------------------------------------------------------- */}
       <main className="operator-main-canvas">
         
-        {/* Top Header Row with Station Identity & Quick Actions */}
-        <header className="canvas-header-row">
-          <div className="canvas-header-left">
-            <div className="canvas-title-group">
-              {hasBoundStation && (
-                <div className="canvas-station-select-wrapper" ref={stationMenuRef}>
+        {/* Top Header Row with Station Identity & Quick Actions (hidden on Riders & Merchant Management tabs) */}
+        {activeNav !== 'riders' &&
+          activeNav !== 'merchants' &&
+          activeNav !== 'machine_payments' &&
+          activeNav !== 'payment_records' && (
+          <header className="canvas-header-row">
+            <div className="canvas-header-left">
+              {activeNav !== 'pricing' && (
+              <div className="canvas-title-group">
+                {hasBoundStation && (
+                  <div className="canvas-station-select-wrapper" ref={stationMenuRef}>
                   {(function () {
                     let currentName = 'Station';
                     let currentId = activeStationId;
@@ -648,30 +931,27 @@ export function OperatorView() {
                   )}
                 </div>
               )}
-              {!hasBoundStation && (
-                <button
-                  type="button"
-                  onClick={function () { setActiveNav('binding'); }}
-                  className="canvas-unbound-station-btn"
-                >
-                  <span>No Locker Bound</span>
-                  <span className="canvas-bind-pill">Bind Station</span>
-                </button>
-              )}
-            </div>
+                {!hasBoundStation && (
+                  <div className="canvas-unbound-station-btn">
+                    <span>No Locker Assigned</span>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
-          <div className="canvas-header-actions">
-            <button
-              type="button"
-              onClick={function () { setActiveNav('washing'); }}
-              className="canvas-action-pill-btn"
-            >
-              <Plus size={14} />
-              <span>New Order (F2)</span>
-            </button>
-          </div>
-        </header>
+            <div className="canvas-header-actions">
+              <button
+                type="button"
+                onClick={function () { setActiveNav('washing'); }}
+                className="canvas-action-pill-btn"
+              >
+                <Plus size={14} />
+                <span>New Order (F2)</span>
+              </button>
+            </div>
+          </header>
+        )}
 
         {/* ------------------------------------------------------------- */}
         {/* TOP METRICS SUMMARY STRIP (Dashboard Tab Only)                */}
@@ -701,13 +981,9 @@ export function OperatorView() {
                 </div>
               )}
               {!hasBoundStation && (
-                <button
-                  type="button"
-                  onClick={function () { setActiveNav('binding'); }}
-                  className="metric-unbound-btn"
-                >
-                  No Locker Bound
-                </button>
+                <div className="metric-unbound-btn">
+                  No Locker Assigned
+                </div>
               )}
             </div>
 
@@ -753,7 +1029,7 @@ export function OperatorView() {
                   <div className="triad-main-number">{occupiedLockers} Occupied</div>
                 )}
                 {!hasBoundStation && (
-                  <div className="triad-unbound-number">Locker Binding Required</div>
+                  <div className="triad-unbound-number">No Locker Assigned</div>
                 )}
                 <span className="triad-action-hint">Open Locker Monitoring</span>
               </div>
@@ -794,37 +1070,78 @@ export function OperatorView() {
                     onClick={function () { setTableFilter('all'); }}
                     className={getTableFilterClass('all')}
                   >
-                    <span>All Orders ({scopedOrders.length})</span>
+                    <span>All Orders ({dateScopedOrders.length})</span>
                   </button>
                   <button
                     type="button"
-                    onClick={function () { setTableFilter('pending_pickup'); }}
-                    className={getTableFilterClass('pending_pickup')}
+                    onClick={function () { setTableFilter('dropped_off'); }}
+                    className={getTableFilterClass('dropped_off')}
                   >
-                    <span>Pending for Pickup ({pendingPickupCount})</span>
+                    <span>Dropped Off ({tabDroppedOffCount})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={function () { setTableFilter('in_transit'); }}
+                    className={getTableFilterClass('in_transit')}
+                  >
+                    <span>In Transit ({tabInTransitCount})</span>
                   </button>
                   <button
                     type="button"
                     onClick={function () { setTableFilter('in_wash'); }}
                     className={getTableFilterClass('in_wash')}
                   >
-                    <span>In Wash ({inWashCount})</span>
+                    <span>In Wash ({tabInWashCount})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={function () { setTableFilter('ready_for_delivery'); }}
+                    className={getTableFilterClass('ready_for_delivery')}
+                  >
+                    <span>For Delivery ({tabForDeliveryCount})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={function () { setTableFilter('ready_for_pickup'); }}
+                    className={getTableFilterClass('ready_for_pickup')}
+                  >
+                    <span>Ready to Claim ({tabReadyToClaimCount})</span>
                   </button>
                   <button
                     type="button"
                     onClick={function () { setTableFilter('completed'); }}
                     className={getTableFilterClass('completed')}
                   >
-                    <span>Completed ({completedCount})</span>
+                    <span>Completed ({tabCompletedCount})</span>
                   </button>
                 </div>
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={function (e) { setSearchQuery(e.target.value); }}
-                  placeholder="Search Order #, Customer, or Box..."
-                  className="table-inline-search"
-                />
+                <div className="table-controls-right">
+                  <div className="table-date-filter">
+                    <input
+                      type="date"
+                      value={dateFilter}
+                      onChange={function (e) { setDateFilter(e.target.value); }}
+                      className="table-date-input"
+                      aria-label="Filter orders by date"
+                    />
+                    {dateFilter !== '' && (
+                      <button
+                        type="button"
+                        onClick={function () { setDateFilter(''); }}
+                        className="table-date-clear"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={function (e) { setSearchQuery(e.target.value); }}
+                    placeholder="Search Order #, Customer, or Box..."
+                    className="table-inline-search"
+                  />
+                </div>
               </div>
 
               {/* Data Table */}
@@ -854,11 +1171,12 @@ export function OperatorView() {
                         <th>Weight</th>
                         <th>Amount</th>
                         <th>Status</th>
+                        <th>Actions</th>
                       </tr>
                     </thead>
                     <tbody>
                       {filteredOrders.map(function (order) {
-                        const boxNum = order.dropoff_box_number || order.compartment_number || '—';
+                        const boxNum = order.pickup_box_number || order.dropoff_box_number || order.compartment_number || '—';
                         let weightDisplay = 'Pending';
                         if (order.weight_kg) {
                           weightDisplay = order.weight_kg + ' kg';
@@ -871,9 +1189,9 @@ export function OperatorView() {
                         return (
                           <tr key={order.id}>
                             <td className="cell-order-code">{order.id}</td>
-                            <td className="cell-customer-name">{order.customer_name || 'Customer'}</td>
+                            <td className="cell-customer-name">{order.customer_name || '—'}</td>
                             <td className="cell-station">Box #{boxNum} ({order.station_id || '—'})</td>
-                            <td className="cell-service">{order.service_tier || 'Wash, Dry & Fold'}</td>
+                            <td className="cell-service">{order.service_tier || '—'}</td>
                             <td className="cell-date">{formatOrderDate(order.created_at)}</td>
                             <td className="cell-weight">{weightDisplay}</td>
                             <td className="cell-amount">{amountDisplay}</td>
@@ -882,6 +1200,44 @@ export function OperatorView() {
                                 <span className="badge-dot"></span>
                                 <span>{formatStatusLabel(order.status)}</span>
                               </span>
+                            </td>
+                            <td>
+                              <div className="table-actions-group">
+                                {!smsGatewayEnabled &&
+                                  order.status === 'ready_for_pickup' &&
+                                  order.claim_pin && (
+                                    <button
+                                      type="button"
+                                      onClick={function () {
+                                        handleCopyText(order.claim_pin, order.id + ':pin');
+                                      }}
+                                      className={
+                                        copiedOrderKey === order.id + ':pin'
+                                          ? 'table-action-btn is-copy-pin is-copied'
+                                          : 'table-action-btn is-copy-pin'
+                                      }
+                                    >
+                                      {copiedOrderKey === order.id + ':pin' ? (
+                                        <Check size={13} />
+                                      ) : (
+                                        <Copy size={13} />
+                                      )}
+                                      <span>
+                                        {copiedOrderKey === order.id + ':pin'
+                                          ? 'Copied!'
+                                          : 'Copy PIN'}
+                                      </span>
+                                    </button>
+                                  )}
+                                <button
+                                  type="button"
+                                  onClick={function () { setSelectedOrderId(order.id); }}
+                                  className="table-action-btn"
+                                >
+                                  <Eye size={13} />
+                                  <span>View Details</span>
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         );
@@ -917,36 +1273,26 @@ export function OperatorView() {
         {activeNav === 'lockers' && (function () {
           let monitorStationId = '';
           let monitorDoors = totalLockers;
-          if (currentStation) {
+          if (isAllStationsSelected) {
+            monitorStationId = 'ALL';
+          } else if (currentStation) {
             monitorStationId = currentStation.id;
             if (currentStation.total_compartments) {
               monitorDoors = Number(currentStation.total_compartments);
             }
           }
           return (
-            <LockerMonitoringTab 
-              stationId={monitorStationId} 
+            <LockerMonitoringTab
+              stationId={monitorStationId}
+              stations={fleetStations}
+              isAllStations={isAllStationsSelected}
               totalDoors={monitorDoors}
               hasBoundStation={hasBoundStation}
-              onNavigateToBinding={function () { setActiveNav('binding'); }}
+              onRefreshStations={loadDashboardData}
+              onNavigateToMerchants={function () { setActiveNav('merchants'); }}
             />
           );
         })()}
-
-        {/* VIEW 4: LAUNDRY LOCKER BINDING & PROVISIONING */}
-        {activeNav === 'binding' && (
-          <LaundryLockerBindingTab 
-            onNavigateToMonitoring={function (targetStationId) {
-              if (targetStationId) {
-                setActiveStationId(targetStationId);
-              }
-              setActiveNav('lockers');
-            }}
-            onFleetChanged={function () {
-              loadDashboardData();
-            }}
-          />
-        )}
 
         {/* VIEW 5: SERVICE & PRICING SETTINGS */}
         {activeNav === 'pricing' && (
@@ -958,7 +1304,255 @@ export function OperatorView() {
           <RidersTab />
         )}
 
+        {/* VIEW 7: MERCHANT MANAGEMENT (LEVEL 1 V5PAY) */}
+        {activeNav === 'merchants' && (
+          <MerchantManagementTab onMerchantsChanged={loadDashboardData} />
+        )}
+
+        {/* VIEW 8: MACHINE PAYMENT CONFIGURATION (LEVEL 2) */}
+        {activeNav === 'machine_payments' && (
+          <MachinePaymentsTab
+            stations={fleetStations}
+            onRefreshStations={loadDashboardData}
+            onNavigateToMerchants={function () {
+              setIsMerchantMenuOpen(true);
+              setActiveNav('merchants');
+            }}
+          />
+        )}
+
+        {/* VIEW 9: PAYMENT RECORD LEDGER & V5PAY ATTEMPTS */}
+        {activeNav === 'payment_records' && (
+          <PaymentRecordTab stations={fleetStations} />
+        )}
+
       </main>
+
+      {/* --------------------------------------------------------------- */}
+      {/* ORDER DETAILS & PROCESS TIMELINE MODAL                          */}
+      {/* --------------------------------------------------------------- */}
+      {selectedOrderId && (function () {
+        const detailOrder = ordersList.find(function (o) {
+          return o.id === selectedOrderId;
+        });
+        if (!detailOrder) {
+          return null;
+        }
+
+        const timelineItems = buildOrderTimeline(detailOrder);
+        let detailWeight = 'Pending';
+        if (detailOrder.weight_kg) {
+          detailWeight = detailOrder.weight_kg + ' kg';
+        }
+        let detailAmount = 'Pending';
+        if (detailOrder.amount) {
+          detailAmount = '₱' + parseFloat(detailOrder.amount).toFixed(2);
+        }
+        let paymentText = 'Unpaid';
+        if (detailOrder.is_paid) {
+          paymentText = 'Paid';
+          if (detailOrder.payment_reference) {
+            paymentText = 'Paid (' + detailOrder.payment_reference + ')';
+          }
+        }
+
+        let addonsList = [];
+        if (Array.isArray(detailOrder.selected_addons)) {
+          addonsList = detailOrder.selected_addons;
+        }
+
+        return (
+          <div
+            className="order-modal-backdrop"
+            onClick={function () { setSelectedOrderId(null); }}
+          >
+            <div
+              className="order-modal-sheet"
+              onClick={function (e) { e.stopPropagation(); }}
+            >
+              {/* Crisp White Header with Top Orange Accent */}
+              <div className="order-sheet-header">
+                <div>
+                  <div className="order-sheet-id-row">
+                    <h3 className="order-sheet-id">{detailOrder.id}</h3>
+                    <span className={getStatusBadgeClass(detailOrder.status)}>
+                      <span className="badge-dot"></span>
+                      <span>{formatStatusLabel(detailOrder.status)}</span>
+                    </span>
+                  </div>
+                  <p className="order-sheet-customer">
+                    {detailOrder.customer_name || '—'}
+                    {detailOrder.customer_phone ? ' • ' + detailOrder.customer_phone : ''}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={function () { setSelectedOrderId(null); }}
+                  className="order-sheet-x"
+                  aria-label="Close order details"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <div className="order-sheet-body">
+                {/* 4 Clean Mini-Stats */}
+                <div className="order-sheet-stats">
+                  <div className="order-sheet-stat">
+                    <span className="order-sheet-stat-lbl">STATION</span>
+                    <span className="order-sheet-stat-val">{detailOrder.station_name || detailOrder.station_id || '—'}</span>
+                  </div>
+                  <div className="order-sheet-stat">
+                    <span className="order-sheet-stat-lbl">LOCKER BOXES</span>
+                    <span className="order-sheet-stat-sub">
+                      Drop-off: {detailOrder.dropoff_box_number ? 'Box #' + detailOrder.dropoff_box_number : '—'}
+                    </span>
+                    <span className="order-sheet-stat-sub">
+                      Claim: {detailOrder.pickup_box_number ? 'Box #' + detailOrder.pickup_box_number : 'Pending'}
+                    </span>
+                  </div>
+                  <div className="order-sheet-stat">
+                    <span className="order-sheet-stat-lbl">WEIGHT</span>
+                    <span className="order-sheet-stat-val">{detailWeight}</span>
+                  </div>
+                  <div className="order-sheet-stat">
+                    <span className="order-sheet-stat-lbl">TOTAL</span>
+                    <span className="order-sheet-stat-val">{detailAmount}</span>
+                  </div>
+                </div>
+
+                {/* Compact Service & Payment Line */}
+                <div className="order-sheet-meta-bar">
+                  <span>
+                    {detailOrder.service_tier || '—'} • {detailOrder.service_size || '—'} • {detailOrder.temperature || '—'}
+                  </span>
+                  <span className="order-sheet-pay">{paymentText}</span>
+                </div>
+
+                {(addonsList.length > 0 || detailOrder.special_instructions) && (
+                  <div className="order-sheet-notes">
+                    {addonsList.length > 0 && (
+                      <span>
+                        <strong>Add-ons:</strong>{' '}
+                        {addonsList.map(function (a) {
+                          return (a.quantity || 1) + 'x ' + (a.addon_name || a.label || 'Add-on');
+                        }).join(', ')}
+                      </span>
+                    )}
+                    {detailOrder.special_instructions && (
+                      <span>
+                        <strong>Notes:</strong> {detailOrder.special_instructions}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {!smsGatewayEnabled &&
+                  detailOrder.status === 'ready_for_pickup' &&
+                  detailOrder.claim_pin && (
+                    <div className="order-manual-pin-card">
+                      <div className="order-manual-pin-info">
+                        <span className="order-manual-pin-lbl">MANUAL PICKUP PIN (SMS OFF)</span>
+                        <span className="order-manual-pin-val">{detailOrder.claim_pin}</span>
+                        <span className="order-manual-pin-sub">
+                          SMS Gateway is disabled — copy and send this claim PIN manually to the customer.
+                        </span>
+                      </div>
+                      <div className="order-manual-pin-actions">
+                        <button
+                          type="button"
+                          onClick={function () {
+                            handleCopyText(detailOrder.claim_pin, detailOrder.id + ':modal-pin');
+                          }}
+                          className={
+                            copiedOrderKey === detailOrder.id + ':modal-pin'
+                              ? 'table-action-btn is-copy-pin is-copied'
+                              : 'table-action-btn is-copy-pin'
+                          }
+                        >
+                          {copiedOrderKey === detailOrder.id + ':modal-pin' ? (
+                            <Check size={13} />
+                          ) : (
+                            <Copy size={13} />
+                          )}
+                          <span>
+                            {copiedOrderKey === detailOrder.id + ':modal-pin'
+                              ? 'PIN Copied!'
+                              : 'Copy PIN'}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={function () {
+                            handleCopyText(
+                              buildManualPickupMessage(detailOrder),
+                              detailOrder.id + ':modal-msg'
+                            );
+                          }}
+                          className={
+                            copiedOrderKey === detailOrder.id + ':modal-msg'
+                              ? 'table-action-btn is-copied'
+                              : 'table-action-btn'
+                          }
+                        >
+                          {copiedOrderKey === detailOrder.id + ':modal-msg' ? (
+                            <Check size={13} />
+                          ) : (
+                            <Copy size={13} />
+                          )}
+                          <span>
+                            {copiedOrderKey === detailOrder.id + ':modal-msg'
+                              ? 'Message Copied!'
+                              : 'Copy Message'}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                {/* 2x3 Process Timestamps Grid */}
+                <div className="order-stage-section">
+                  <span className="order-stage-heading">PROCESS TIMESTAMPS</span>
+                  <div className="order-stage-grid">
+                    {timelineItems.map(function (item) {
+                      let tileClass = 'order-stage-tile is-pending';
+                      if (item.stageState === 'recorded') {
+                        tileClass = 'order-stage-tile is-recorded';
+                      } else if (item.stageState === 'legacy') {
+                        tileClass = 'order-stage-tile is-legacy';
+                      }
+
+                      return (
+                        <div key={item.step} className={tileClass}>
+                          <div className="order-stage-tile-top">
+                            <span className="order-stage-num">0{item.step}</span>
+                            <span className="order-stage-name">{item.title}</span>
+                            <span className="order-stage-indicator" />
+                          </div>
+                          <span className="order-stage-time">{item.timeText}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              <div className="order-sheet-footer">
+                <span className="order-sheet-updated">
+                  Updated {formatOrderDate(detailOrder.updated_at)}
+                </span>
+                <button
+                  type="button"
+                  onClick={function () { setSelectedOrderId(null); }}
+                  className="order-sheet-close-btn"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
     </div>
   );

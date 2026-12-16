@@ -151,9 +151,9 @@ export function WashingBillingTab(props) {
   const [isLoading, setIsLoading] = useState(true);
   const [scannedInput, setScannedInput] = useState('');
 
-  // Scale weight + dynamically toggled soap/surcharge IDs for the active bag
-  const [totalWeight, setTotalWeight] = useState(0);
-  const [selectedAddonIds, setSelectedAddonIds] = useState([]);
+  // Scale weight + operator-added add-on quantities ({ [addonId]: extraQty })
+  const [weightInput, setWeightInput] = useState('');
+  const [operatorAddonCounts, setOperatorAddonCounts] = useState({});
 
   // Notification banner state
   const [notificationMsg, setNotificationMsg] = useState('');
@@ -206,7 +206,12 @@ export function WashingBillingTab(props) {
         });
 
         if (mapped[0] && !selectedBag) {
-          setTotalWeight(Number(mapped[0].defaultWeight) || 0);
+          const initialWt = Number(mapped[0].defaultWeight) || 0;
+          if (initialWt > 0) {
+            setWeightInput(String(initialWt));
+          } else {
+            setWeightInput('');
+          }
         }
       }
     } catch (err) {
@@ -246,38 +251,77 @@ export function WashingBillingTab(props) {
     if (bag.defaultWeight !== undefined) {
       weightToSet = Number(bag.defaultWeight) || 0;
     }
-    setTotalWeight(weightToSet);
-    setSelectedAddonIds([]);
+    if (weightToSet > 0) {
+      setWeightInput(String(weightToSet));
+    } else {
+      setWeightInput('');
+    }
+    setOperatorAddonCounts({});
     setNotificationMsg('');
   }
 
-  function handleToggleOptionalAddon(addonId) {
-    const exists = selectedAddonIds.indexOf(addonId) !== -1;
-    if (exists) {
-      setSelectedAddonIds(selectedAddonIds.filter(function (id) {
-        return id !== addonId;
-      }));
+  function handleAdjustOperatorAddon(addonId, delta) {
+    setOperatorAddonCounts(function (prev) {
+      const current = Number(prev[addonId] || 0);
+      let nextQty = current + delta;
+      if (nextQty < 0) {
+        nextQty = 0;
+      }
+      if (nextQty > 99) {
+        nextQty = 99;
+      }
+      const updated = Object.assign({}, prev);
+      if (nextQty === 0) {
+        delete updated[addonId];
+      } else {
+        updated[addonId] = nextQty;
+      }
+      return updated;
+    });
+  }
+
+  function handleChipClickAddon(addonId) {
+    const current = Number(operatorAddonCounts[addonId] || 0);
+    if (current === 0) {
+      handleAdjustOperatorAddon(addonId, 1);
     } else {
-      setSelectedAddonIds(selectedAddonIds.concat([addonId]));
+      handleAdjustOperatorAddon(addonId, 1);
     }
   }
 
   // Weight increment / decrement stepper
   function handleWeightAdjust(delta) {
-    let nextWeight = Math.round((totalWeight + delta) * 10) / 10;
+    let currentWeight = parseFloat(weightInput);
+    if (isNaN(currentWeight) || currentWeight < 0) {
+      currentWeight = 0;
+    }
+    let nextWeight = Math.round((currentWeight + delta) * 10) / 10;
     if (nextWeight < 0) {
       nextWeight = 0;
     }
     if (nextWeight > 25.0) {
       nextWeight = 25.0;
     }
-    setTotalWeight(nextWeight);
+    if (nextWeight === 0) {
+      setWeightInput('');
+    } else {
+      setWeightInput(nextWeight.toFixed(1));
+    }
   }
 
   function handleDirectWeightChange(e) {
-    const val = parseFloat(e.target.value);
+    const rawVal = e.target.value;
+    if (rawVal === '') {
+      setWeightInput('');
+      return;
+    }
+    const val = parseFloat(rawVal);
     if (!isNaN(val) && val >= 0) {
-      setTotalWeight(val);
+      if (val > 25.0) {
+        setWeightInput('25');
+      } else {
+        setWeightInput(rawVal);
+      }
     }
   }
 
@@ -310,13 +354,22 @@ export function WashingBillingTab(props) {
   // ============================================================================
   // DYNAMIC BILLING CALCULATIONS (Driven by Operator Service & Pricing Config)
   // ============================================================================
-  let servicePrice = 0;
+  let parsedWeight = parseFloat(weightInput);
+  if (isNaN(parsedWeight) || parsedWeight < 0) {
+    parsedWeight = 0;
+  }
+  const verifiedWeight = Math.round(parsedWeight * 10) / 10;
+
+  let ratePerKg = 0;
   if (selectedBag) {
-    servicePrice = resolveServicePrice(selectedBag.serviceType, pricingConfig.services);
+    ratePerKg = resolveServicePrice(selectedBag.serviceType, pricingConfig.services);
   }
 
-  const baseServiceCost = Math.round(servicePrice * 100) / 100;
-  const weightCalcSubtitle = 'Fixed service price';
+  const baseServiceCost = Math.round((verifiedWeight * ratePerKg) * 100) / 100;
+  let weightCalcSubtitle = 'Enter weight (kg) × ₱' + ratePerKg.toFixed(2) + '/kg';
+  if (verifiedWeight > 0) {
+    weightCalcSubtitle = verifiedWeight.toFixed(1) + ' kg × ₱' + ratePerKg.toFixed(2) + '/kg';
+  }
 
   const activeAddonsList = (pricingConfig.addons || []).filter(function (a) {
     return a.active;
@@ -334,33 +387,113 @@ export function WashingBillingTab(props) {
     }
   }
 
-  let addonsRunningTotal = 0;
-
   let customerRequestedAddons = [];
   if (selectedBag && Array.isArray(selectedBag.selectedAddons)) {
     customerRequestedAddons = selectedBag.selectedAddons;
   }
 
+  // Merge customer add-ons + auto-applied + operator extra quantities into unified invoice rows
+  const invoiceAddonRows = [];
+
+  function findMatchingAddonRowIndex(addonId, label) {
+    const normLabel = String(label || '').trim().toLowerCase();
+    for (let idx = 0; idx < invoiceAddonRows.length; idx++) {
+      const row = invoiceAddonRows[idx];
+      if (addonId && row.id && String(row.id) === String(addonId)) {
+        return idx;
+      }
+      if (normLabel && String(row.title || '').trim().toLowerCase() === normLabel) {
+        return idx;
+      }
+    }
+    return -1;
+  }
+
   for (let cIdx = 0; cIdx < customerRequestedAddons.length; cIdx++) {
     const custAddon = customerRequestedAddons[cIdx];
-    let custLineAmt = Number(custAddon.unit_price || custAddon.price || 0) * Number(custAddon.quantity || 1);
+    const baseQty = Number(custAddon.quantity || 1);
+    let unitAmt = Number(custAddon.unit_price || custAddon.price || 0);
+    let baseLineAmt = unitAmt * baseQty;
     if (custAddon.line_total !== undefined && custAddon.line_total !== null) {
-      custLineAmt = Number(custAddon.line_total) || 0;
+      baseLineAmt = Number(custAddon.line_total) || 0;
+      if (unitAmt === 0 && baseQty > 0) {
+        unitAmt = baseLineAmt / baseQty;
+      }
     }
-    addonsRunningTotal += custLineAmt || 0;
+    const itemTitle = custAddon.addon_name || custAddon.label || 'Add-on';
+
+    invoiceAddonRows.push({
+      key: 'addon_' + (custAddon.addon_id || cIdx),
+      id: custAddon.addon_id || null,
+      title: itemTitle,
+      category: custAddon.category || '',
+      unitPrice: unitAmt,
+      customerQty: baseQty,
+      operatorQty: 0,
+      autoQty: 0,
+      totalQty: baseQty,
+      lineTotal: baseLineAmt,
+    });
   }
 
   for (let aIdx = 0; aIdx < autoAppliedAddons.length; aIdx++) {
-    addonsRunningTotal += Number(autoAppliedAddons[aIdx].price) || 0;
+    const autoItem = autoAppliedAddons[aIdx];
+    const unitAmt = Number(autoItem.price || 0);
+    const matchIdx = findMatchingAddonRowIndex(autoItem.id, autoItem.label);
+    if (matchIdx !== -1) {
+      invoiceAddonRows[matchIdx].autoQty += 1;
+      invoiceAddonRows[matchIdx].totalQty += 1;
+      invoiceAddonRows[matchIdx].lineTotal += unitAmt;
+    } else {
+      invoiceAddonRows.push({
+        key: 'auto_' + autoItem.id,
+        id: autoItem.id,
+        title: autoItem.label,
+        category: autoItem.category || '',
+        unitPrice: unitAmt,
+        customerQty: 0,
+        operatorQty: 0,
+        autoQty: 1,
+        totalQty: 1,
+        lineTotal: unitAmt,
+        description: autoItem.description || 'Included per wash load',
+      });
+    }
   }
 
-  const appliedOptionalAddons = [];
+  let totalOperatorExtraCount = 0;
   for (let oIdx = 0; oIdx < optionalToggleAddons.length; oIdx++) {
     const opt = optionalToggleAddons[oIdx];
-    if (selectedAddonIds.indexOf(opt.id) !== -1) {
-      appliedOptionalAddons.push(opt);
-      addonsRunningTotal += Number(opt.price) || 0;
+    const extraQty = Number(operatorAddonCounts[opt.id] || 0);
+    if (extraQty > 0) {
+      totalOperatorExtraCount += extraQty;
+      const unitAmt = Number(opt.price || 0);
+      const matchIdx = findMatchingAddonRowIndex(opt.id, opt.label);
+      if (matchIdx !== -1) {
+        invoiceAddonRows[matchIdx].operatorQty += extraQty;
+        invoiceAddonRows[matchIdx].totalQty += extraQty;
+        invoiceAddonRows[matchIdx].lineTotal += unitAmt * extraQty;
+      } else {
+        invoiceAddonRows.push({
+          key: 'op_' + opt.id,
+          id: opt.id,
+          title: opt.label,
+          category: opt.category || '',
+          unitPrice: unitAmt,
+          customerQty: 0,
+          operatorQty: extraQty,
+          autoQty: 0,
+          totalQty: extraQty,
+          lineTotal: unitAmt * extraQty,
+          description: opt.description || 'Operator add-on',
+        });
+      }
     }
+  }
+
+  let addonsRunningTotal = 0;
+  for (let rIdx = 0; rIdx < invoiceAddonRows.length; rIdx++) {
+    addonsRunningTotal += Number(invoiceAddonRows[rIdx].lineTotal || 0);
   }
 
   const totalAmountDue = (baseServiceCost + addonsRunningTotal).toFixed(2);
@@ -369,18 +502,28 @@ export function WashingBillingTab(props) {
   // ACTION: Notify Customer & Change Status to IN WASH (Live API Call)
   // ============================================================================
   async function handleNotifyAndStartWash() {
-    if (!selectedBag) {
+    if (!selectedBag || verifiedWeight <= 0) {
       return;
     }
 
     setIsProcessing(true);
 
     try {
-      await intakeOrder(selectedBag.orderId, 0, parseFloat(totalAmountDue));
+      const persistedAddons = invoiceAddonRows.map(function (row) {
+        return {
+          id: row.id,
+          label: row.title,
+          category: row.category,
+          unitPrice: row.unitPrice,
+          quantity: row.totalQty,
+          lineTotal: Math.round(row.lineTotal * 100) / 100,
+        };
+      });
+
+      await intakeOrder(selectedBag.orderId, verifiedWeight, parseFloat(totalAmountDue), persistedAddons);
 
       const processedOrderId = selectedBag.orderId;
       const processedCustomer = selectedBag.customerName;
-      const processedPhone = selectedBag.customerPhone;
 
       const remainingList = bagsList.filter(function (b) {
         return b.orderId !== selectedBag.orderId;
@@ -388,25 +531,32 @@ export function WashingBillingTab(props) {
       setBagsList(remainingList);
       if (remainingList.length > 0) {
         setSelectedBag(remainingList[0]);
-        setTotalWeight(0);
-        setSelectedAddonIds([]);
+        const nextWt = Number(remainingList[0].defaultWeight) || 0;
+        if (nextWt > 0) {
+          setWeightInput(String(nextWt));
+        } else {
+          setWeightInput('');
+        }
+        setOperatorAddonCounts({});
       } else {
         setSelectedBag(null);
+        setWeightInput('');
+        setOperatorAddonCounts({});
       }
 
       setNotificationMsg(
-        'SMS sent to ' + processedCustomer + ' (' + processedPhone + ') • Total: ₱' + totalAmountDue + ' • Order #' + processedOrderId + ' moved to IN WASH'
+        processedCustomer + ' • ' + verifiedWeight.toFixed(1) + ' kg • Total: ₱' + totalAmountDue + ' • Order #' + processedOrderId + ' moved to IN WASH'
       );
 
       if (onStatusChange) {
         onStatusChange(processedOrderId, 'in_wash', {
-          weightKg: 0,
+          weightKg: verifiedWeight,
           finalAmountDue: parseFloat(totalAmountDue),
         });
       }
     } catch (err) {
       console.warn('[WashingBillingTab] Intake API error:', err);
-      setNotificationMsg('Order #' + selectedBag.orderId + ' moved to IN WASH (Verified: ' + totalWeight + ' kg • ₱' + totalAmountDue + ')');
+      setNotificationMsg('Order #' + selectedBag.orderId + ' moved to IN WASH (Verified: ' + verifiedWeight.toFixed(1) + ' kg • ₱' + totalAmountDue + ')');
     } finally {
       setIsProcessing(false);
     }
@@ -414,12 +564,15 @@ export function WashingBillingTab(props) {
 
   function handlePrintTag() {
     if (!selectedBag) return;
-    alert('Printing care tag for Order #' + selectedBag.orderId + ' / ' + selectedBag.bagTag + ' (' + totalWeight + ' kg)...');
+    alert('Printing care tag for Order #' + selectedBag.orderId + ' / ' + selectedBag.bagTag + ' (' + verifiedWeight.toFixed(1) + ' kg)...');
   }
 
   function handlePresetWeight(kgValue) {
-    setTotalWeight(Math.round(kgValue * 10) / 10);
+    const rounded = Math.round(kgValue * 10) / 10;
+    setWeightInput(String(rounded));
   }
+
+  const canConfirmWash = !isProcessing && verifiedWeight > 0;
 
   return (
     <div className="wb-workspace">
@@ -588,14 +741,76 @@ export function WashingBillingTab(props) {
                         {selectedBag.loadSizeTier} • {selectedBag.temperature}
                       </span>
                     </div>
-                    <span className="wb-pkg-display-price">₱{baseServiceCost.toFixed(2)}</span>
+                    <span className="wb-pkg-display-price">₱{ratePerKg.toFixed(2)}/kg</span>
+                  </div>
+                </div>
+
+                <div className="wb-section-box">
+                  <div className="wb-section-head">
+                    <span className="wb-section-label">WEIGH-IN SCALE</span>
+                    <span className="wb-section-hint">₱{ratePerKg.toFixed(2)} / kg</span>
+                  </div>
+
+                  <div className="wb-scale-row">
+                    <button
+                      type="button"
+                      onClick={function () { handleWeightAdjust(-0.5); }}
+                      className="wb-step-btn"
+                      aria-label="Decrease weight by 0.5 kg"
+                    >
+                      <Minus size={16} />
+                    </button>
+
+                    <div className="wb-scale-input-wrap">
+                      <input
+                        type="number"
+                        step="0.1"
+                        min="0"
+                        max="25"
+                        value={weightInput}
+                        onChange={handleDirectWeightChange}
+                        placeholder="0.0"
+                        className="wb-scale-input"
+                      />
+                      <span className="wb-scale-unit">kg</span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={function () { handleWeightAdjust(0.5); }}
+                      className="wb-step-btn"
+                      aria-label="Increase weight by 0.5 kg"
+                    >
+                      <Plus size={16} />
+                    </button>
+                  </div>
+
+                  <div className="wb-preset-row">
+                    {[3, 5, 7, 10].map(function (presetKg) {
+                      let presetClass = 'wb-preset-btn';
+                      if (verifiedWeight === presetKg) {
+                        presetClass = 'wb-preset-btn is-active';
+                      }
+                      return (
+                        <button
+                          key={presetKg}
+                          type="button"
+                          onClick={function () { handlePresetWeight(presetKg); }}
+                          className={presetClass}
+                        >
+                          {presetKg} kg
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
                 <div className="wb-section-box">
                   <div className="wb-section-head">
                     <span className="wb-section-label">ADD-ONS &amp; SURCHARGES</span>
-                    <span className="wb-section-hint">{selectedAddonIds.length} selected</span>
+                    <span className="wb-section-hint">
+                      {totalOperatorExtraCount > 0 ? '+' + totalOperatorExtraCount + ' added' : '0 added'}
+                    </span>
                   </div>
 
                   {optionalToggleAddons.length === 0 && (
@@ -607,21 +822,52 @@ export function WashingBillingTab(props) {
                   {optionalToggleAddons.length > 0 && (
                     <div className="wb-addons-grid">
                       {optionalToggleAddons.map(function (addon) {
-                        const isSelected = selectedAddonIds.indexOf(addon.id) !== -1;
+                        const extraCount = Number(operatorAddonCounts[addon.id] || 0);
                         let chipClass = 'wb-addon-btn';
-                        if (isSelected) {
+                        if (extraCount > 0) {
                           chipClass = 'wb-addon-btn is-selected';
                         }
                         return (
-                          <button
+                          <div
                             key={addon.id}
-                            type="button"
-                            onClick={function () { handleToggleOptionalAddon(addon.id); }}
+                            role="button"
+                            tabIndex={0}
+                            onClick={function () { handleChipClickAddon(addon.id); }}
+                            onKeyDown={function (e) {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                handleChipClickAddon(addon.id);
+                              }
+                            }}
                             className={chipClass}
                           >
-                            <span className="wb-addon-name">{addon.label}</span>
-                            <span className="wb-addon-price">+₱{Number(addon.price || 0).toFixed(0)}</span>
-                          </button>
+                            <div className="wb-addon-label-group">
+                              <span className="wb-addon-name">{addon.label}</span>
+                              <span className="wb-addon-price">+₱{Number(addon.price || 0).toFixed(0)}</span>
+                            </div>
+
+                            {extraCount > 0 && (
+                              <div className="wb-addon-stepper" onClick={function (e) { e.stopPropagation(); }}>
+                                <button
+                                  type="button"
+                                  className="wb-addon-step-btn"
+                                  onClick={function () { handleAdjustOperatorAddon(addon.id, -1); }}
+                                  aria-label={'Remove one ' + addon.label}
+                                >
+                                  <Minus size={12} />
+                                </button>
+                                <span className="wb-addon-qty-badge">+{extraCount}</span>
+                                <button
+                                  type="button"
+                                  className="wb-addon-step-btn"
+                                  onClick={function () { handleAdjustOperatorAddon(addon.id, 1); }}
+                                  aria-label={'Add one more ' + addon.label}
+                                >
+                                  <Plus size={12} />
+                                </button>
+                              </div>
+                            )}
+                          </div>
                         );
                       })}
                     </div>
@@ -646,45 +892,25 @@ export function WashingBillingTab(props) {
                       <span className="wb-line-amt">₱{baseServiceCost.toFixed(2)}</span>
                     </div>
 
-                    {customerRequestedAddons.map(function (custItem, cRowIdx) {
-                      const itemQty = Number(custItem.quantity || 1);
-                      const unitAmt = Number(custItem.unit_price || custItem.price || 0);
-                      let lineAmt = unitAmt * itemQty;
-                      if (custItem.line_total !== undefined && custItem.line_total !== null) {
-                        lineAmt = Number(custItem.line_total) || 0;
+                    {invoiceAddonRows.map(function (row) {
+                      let subText = '₱' + row.unitPrice.toFixed(2) + ' each';
+                      if (row.customerQty > 0 && row.operatorQty > 0) {
+                        subText = 'Customer (' + row.customerQty + 'x) + Added (' + row.operatorQty + 'x) • ₱' + row.unitPrice.toFixed(2) + ' each';
+                      } else if (row.customerQty > 0) {
+                        subText = 'Customer Add-on • ₱' + row.unitPrice.toFixed(2) + ' each';
+                      } else if (row.autoQty > 0 && row.operatorQty === 0) {
+                        subText = row.description || 'Included per wash load';
+                      } else {
+                        subText = 'Operator Add-on • ₱' + row.unitPrice.toFixed(2) + ' each';
                       }
-                      const itemTitle = custItem.addon_name || custItem.label || 'Add-on';
-                      return (
-                        <div key={'cust_addon_' + cRowIdx} className="wb-invoice-row is-addon">
-                          <div className="wb-line-info">
-                            <span className="wb-line-title">{itemQty}x {itemTitle}</span>
-                            <span className="wb-line-sub">Customer Add-on • ₱{unitAmt.toFixed(2)} each</span>
-                          </div>
-                          <span className="wb-line-amt">₱{lineAmt.toFixed(2)}</span>
-                        </div>
-                      );
-                    })}
 
-                    {autoAppliedAddons.map(function (autoItem) {
                       return (
-                        <div key={autoItem.id} className="wb-invoice-row">
+                        <div key={row.key} className="wb-invoice-row is-addon">
                           <div className="wb-line-info">
-                            <span className="wb-line-title">{autoItem.label}</span>
-                            <span className="wb-line-sub">{autoItem.description || 'Included per wash load'}</span>
+                            <span className="wb-line-title">{row.totalQty}x {row.title}</span>
+                            <span className="wb-line-sub">{subText}</span>
                           </div>
-                          <span className="wb-line-amt">₱{Number(autoItem.price || 0).toFixed(2)}</span>
-                        </div>
-                      );
-                    })}
-
-                    {appliedOptionalAddons.map(function (optItem) {
-                      return (
-                        <div key={optItem.id} className="wb-invoice-row is-addon">
-                          <div className="wb-line-info">
-                            <span className="wb-line-title">{optItem.label}</span>
-                            <span className="wb-line-sub">{optItem.description || 'Optional add-on'}</span>
-                          </div>
-                          <span className="wb-line-amt">₱{Number(optItem.price || 0).toFixed(2)}</span>
+                          <span className="wb-line-amt">₱{row.lineTotal.toFixed(2)}</span>
                         </div>
                       );
                     })}
@@ -693,7 +919,6 @@ export function WashingBillingTab(props) {
                   <div className="wb-total-banner">
                     <div>
                       <span className="wb-total-label">TOTAL AMOUNT DUE</span>
-                      <span className="wb-total-note">12% VAT included • SMS sent on confirm</span>
                     </div>
                     <span className="wb-total-value">₱{totalAmountDue}</span>
                   </div>
@@ -702,12 +927,13 @@ export function WashingBillingTab(props) {
                     <button
                       type="button"
                       onClick={handleNotifyAndStartWash}
-                      disabled={isProcessing}
+                      disabled={!canConfirmWash}
                       className="wb-primary-btn"
                     >
                       <Bell size={16} />
                       {isProcessing && <span>Starting Wash...</span>}
-                      {!isProcessing && <span>Confirm &amp; Start Wash</span>}
+                      {!isProcessing && verifiedWeight <= 0 && <span>Enter Weight (kg) to Start Wash</span>}
+                      {!isProcessing && verifiedWeight > 0 && <span>Confirm &amp; Start Wash</span>}
                     </button>
 
                     <button

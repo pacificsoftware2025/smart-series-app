@@ -795,7 +795,7 @@ export function ActiveOrderCard(props) {
               </p>
             </div>
 
-            {getPinDigitsList(activeOrder.claimPin) ? (
+            {getPinDigitsList(activeOrder.claimPin) && (
               <div className="claim-pin-wrapper">
                 <span className="claim-pin-label">Locker Touchscreen PIN</span>
                 <div className="claim-digits-grid">
@@ -811,16 +811,21 @@ export function ActiveOrderCard(props) {
                   Enter PIN on the locker touchscreen to unlock your compartment
                 </span>
               </div>
-            ) : (
-              <div className="specs-note-callout">
-                <span className="notes-content">
-                  For your security, your 6-digit pickup PIN is not shown here. Enter the PIN sent to you on the locker touchscreen to claim your laundry.
-                </span>
-              </div>
             )}
           </div>
         )}
 
+        <div className="tracker-qr-warning-box" role="note">
+          <AlertCircle size={15} className="tracker-qr-warning-icon" />
+          <span>
+            This QR code may be used to claim your clothes, please do not share with unauthorized persons.
+          </span>
+        </div>
+
+      </div>
+
+      <div className="tracker-powered-footer">
+        <span>Powered by <strong className="tracker-powered-brand">Grab n Go Bar</strong></span>
       </div>
 
     </div>

@@ -592,3 +592,148 @@
   border-top: 1px solid #e2e8f0;
   background-color: #f8fafc;
 }
+
+/* GROUPED MULTI-STATION SECTIONS (ALL STATIONS MODE) */
+.lm-station-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+}
+
+.lm-station-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.95rem;
+}
+
+.lm-station-section + .lm-station-section {
+  padding-top: 1.65rem;
+  border-top: 2px dashed #cbd5e1;
+}
+
+.lm-station-section-head {
+  background-color: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-left: 4px solid #0f172a;
+  border-radius: 5px;
+  padding: 0.75rem 1.05rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.lm-station-section-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+.lm-station-index-tag {
+  font-size: 0.69rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #ffffff;
+  background-color: #0f172a;
+  padding: 0.24rem 0.55rem;
+  border-radius: 4px;
+}
+
+.lm-station-name-wrap {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.lm-station-section-title {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.lm-station-section-addr {
+  margin: 0;
+  font-size: 0.76rem;
+  color: #64748b;
+}
+
+.lm-station-section-stats {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.lm-station-stat-chip {
+  font-size: 0.73rem;
+  font-weight: 700;
+  padding: 0.24rem 0.6rem;
+  border-radius: 4px;
+  border: 1px solid #e2e8f0;
+  background-color: #f8fafc;
+  color: #475569;
+}
+
+.lm-station-stat-chip.is-avail {
+  color: #047857;
+  background-color: #ecfdf5;
+  border-color: #a7f3d0;
+}
+
+.lm-station-stat-chip.is-occ {
+  color: #c2410c;
+  background-color: #fff7ed;
+  border-color: #fed7aa;
+}
+
+.lm-header-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.lm-epay-chip {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.28rem 0.6rem;
+  border-radius: 4px;
+  border: 1px solid #cbd5e1;
+}
+
+.lm-epay-chip.is-on {
+  background-color: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #047857;
+}
+
+.lm-epay-chip.is-off {
+  background-color: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #475569;
+}
+
+.lm-epay-chip.is-warn {
+  background-color: #fffbeb;
+  border-color: #fde68a;
+  color: #92400e;
+}
+
+.lm-station-pay-btn {
+  background-color: #ffffff;
+  color: #0f172a;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  padding: 0.24rem 0.6rem;
+  font-size: 0.73rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.lm-station-pay-btn:hover {
+  border-color: #ea580c;
+  color: #ea580c;
+}

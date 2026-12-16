@@ -69,9 +69,9 @@ export async function updateCompartmentStatus(stationId, boxNumber, isActive) {
 }
 
 /**
- * Fetches orders list, optionally filtered by status ('dropped_off', 'in_transit', 'in_wash', 'ready_for_pickup', 'completed').
+ * Fetches orders list along with operator metadata (e.g. smsGatewayEnabled).
  */
-export async function fetchOrders(statusFilter, operatorId) {
+export async function fetchOrdersWithMeta(statusFilter, operatorId) {
   try {
     const params = new URLSearchParams();
     if (statusFilter) params.append('status', statusFilter);
@@ -80,14 +80,25 @@ export async function fetchOrders(statusFilter, operatorId) {
     const res = await apiFetch(`${BASE_URL}/orders${qs}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const json = await res.json();
-    if (json && json.data) {
-      return json.data;
-    }
-    return [];
+    return {
+      orders: json && Array.isArray(json.data) ? json.data : [],
+      smsGatewayEnabled: Boolean(json && json.smsGatewayEnabled),
+    };
   } catch (err) {
     console.warn('[API] Failed to fetch orders:', err);
-    return [];
+    return {
+      orders: [],
+      smsGatewayEnabled: false,
+    };
   }
+}
+
+/**
+ * Fetches orders list, optionally filtered by status ('dropped_off', 'in_transit', 'in_wash', 'ready_for_pickup', 'completed').
+ */
+export async function fetchOrders(statusFilter, operatorId) {
+  const res = await fetchOrdersWithMeta(statusFilter, operatorId);
+  return res.orders;
 }
 
 /**
@@ -105,11 +116,15 @@ export async function collectOrder(orderId) {
 /**
  * Facility operator weighs and calculates bill.
  */
-export async function intakeOrder(orderId, weightKg, amount) {
+export async function intakeOrder(orderId, weightKg, amount, selectedAddons) {
+  const payload = { weightKg, amount };
+  if (Array.isArray(selectedAddons)) {
+    payload.selectedAddons = selectedAddons;
+  }
   const res = await apiFetch(`${BASE_URL}/orders/${orderId}/intake`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ weightKg, amount }),
+    body: JSON.stringify(payload),
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return await res.json();
@@ -640,6 +655,72 @@ export async function createRiderAccountByOperator(params) {
 }
 
 /**
+ * Updates a Rider's password from the Operator Dashboard.
+ * Route: PATCH /api/auth/riders/:id/password
+ */
+export async function updateRiderPasswordByOperator(riderId, password) {
+  let res;
+  try {
+    res = await apiFetch(`${BASE_URL}/auth/riders/${encodeURIComponent(riderId)}/password`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password }),
+    });
+  } catch (netErr) {
+    throw new Error('Network error: Unable to connect to server to update rider password.');
+  }
+
+  let data = {};
+  try {
+    data = await res.json();
+  } catch (parseErr) {
+    data = {};
+  }
+
+  if (!res.ok) {
+    let errorMsg = 'HTTP ' + res.status + ' Failed to update rider password';
+    if (data && data.message) {
+      errorMsg = data.message;
+    }
+    throw new Error(errorMsg);
+  }
+
+  return data.rider;
+}
+
+/**
+ * Removes a Rider account from the Operator Dashboard.
+ * Route: DELETE /api/auth/riders/:id
+ */
+export async function removeRiderByOperator(riderId) {
+  let res;
+  try {
+    res = await apiFetch(`${BASE_URL}/auth/riders/${encodeURIComponent(riderId)}`, {
+      method: 'DELETE',
+    });
+  } catch (netErr) {
+    throw new Error('Network error: Unable to connect to server to remove rider.');
+  }
+
+  let data = {};
+  try {
+    data = await res.json();
+  } catch (parseErr) {
+    data = {};
+  }
+
+  if (!res.ok) {
+    let errorMsg = 'HTTP ' + res.status + ' Failed to remove rider';
+    if (data && data.message) {
+      errorMsg = data.message;
+    }
+    throw new Error(errorMsg);
+  }
+
+  return data.rider;
+}
+
+/**
  * Lists all registered Riders for Operator Fleet Management.
  * Route: GET /api/auth/riders
  */
@@ -930,3 +1011,189 @@ export async function requestRemoteOpenBox(stationId, boxNumber, orderId) {
 
   return data;
 }
+
+// ==============================================================================
+// OPERATOR V5PAY MERCHANT MANAGEMENT & MACHINE EPAYMENT CONFIG API (Phase 4)
+// ==============================================================================
+
+async function parsePaymentApiJson(res, fallbackMsg) {
+  let data = {};
+  try {
+    data = await res.json();
+  } catch (err) {
+    data = {};
+  }
+  if (!res.ok) {
+    throw new Error((data && data.message) || `HTTP ${res.status} ${fallbackMsg}`);
+  }
+  return data;
+}
+
+function buildTrimmedMerchantPayload(payload, includeEmptySecret = false) {
+  const out = {};
+  if (payload.provider !== undefined) {
+    out.provider = String(payload.provider || 'v5pay').trim().toLowerCase();
+  }
+  if (payload.mode !== undefined) {
+    out.mode = String(payload.mode || 'sandbox').trim().toLowerCase();
+  }
+  if (payload.merchantName !== undefined) {
+    out.merchantName = String(payload.merchantName || '').trim();
+  }
+  if (payload.merchantNo !== undefined) {
+    out.merchantNo = String(payload.merchantNo || '').trim();
+  }
+  if (payload.appKey !== undefined) {
+    out.appKey = String(payload.appKey || '').trim();
+  }
+  if (payload.secretKey !== undefined) {
+    const trimmedSecret = String(payload.secretKey || '').trim();
+    if (trimmedSecret !== '' || includeEmptySecret) {
+      out.secretKey = trimmedSecret;
+    }
+  }
+  if (payload.signType !== undefined) {
+    out.signType = String(payload.signType || 'MD5').trim().toUpperCase();
+  }
+  if (payload.isEnabled !== undefined) {
+    out.isEnabled = Boolean(payload.isEnabled);
+  }
+  return out;
+}
+
+/**
+ * GET /api/payments/merchants
+ */
+export async function fetchOperatorMerchants() {
+  const res = await apiFetch(`${BASE_URL}/payments/merchants`);
+  const data = await parsePaymentApiJson(res, 'Failed to load V5Pay merchant accounts.');
+  return Array.isArray(data.merchants) ? data.merchants : [];
+}
+
+/**
+ * POST /api/payments/merchants
+ */
+export async function createOperatorMerchant(payload) {
+  const cleanBody = buildTrimmedMerchantPayload(
+    {
+      provider: 'v5pay',
+      mode: payload.mode || 'sandbox',
+      merchantName: payload.merchantName,
+      merchantNo: payload.merchantNo,
+      appKey: payload.appKey,
+      secretKey: payload.secretKey,
+      signType: payload.signType || 'MD5',
+      isEnabled: payload.isEnabled !== undefined ? payload.isEnabled : true,
+    },
+    true
+  );
+
+  const res = await apiFetch(`${BASE_URL}/payments/merchants`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(cleanBody),
+  });
+  const data = await parsePaymentApiJson(res, 'Failed to create V5Pay merchant account.');
+  return data.merchant;
+}
+
+/**
+ * PUT /api/payments/merchants/:id
+ */
+export async function updateOperatorMerchant(accountId, payload) {
+  const cleanBody = buildTrimmedMerchantPayload(payload, false);
+  const res = await apiFetch(`${BASE_URL}/payments/merchants/${encodeURIComponent(accountId)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(cleanBody),
+  });
+  const data = await parsePaymentApiJson(res, 'Failed to update V5Pay merchant account.');
+  return data.merchant;
+}
+
+/**
+ * DELETE /api/payments/merchants/:id
+ */
+export async function deleteOperatorMerchant(accountId) {
+  const res = await apiFetch(`${BASE_URL}/payments/merchants/${encodeURIComponent(accountId)}`, {
+    method: 'DELETE',
+  });
+  return await parsePaymentApiJson(res, 'Failed to delete V5Pay merchant account.');
+}
+
+/**
+ * POST /api/payments/merchants/:id/test
+ */
+export async function testOperatorMerchant(accountId) {
+  const res = await apiFetch(`${BASE_URL}/payments/merchants/${encodeURIComponent(accountId)}/test`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+  });
+  return await parsePaymentApiJson(res, 'Failed to test V5Pay merchant connection.');
+}
+
+/**
+ * GET /api/payments/stations/:stationId/logs
+ */
+export async function fetchOperatorStationPaymentLogs(stationId, { status = '', limit = 50 } = {}) {
+  const params = new URLSearchParams();
+  params.set('limit', String(limit || 50));
+  if (status === 'success' || status === 'failed') {
+    params.set('status', status);
+  }
+  const normId = encodeURIComponent(String(stationId || '').trim().toUpperCase());
+  const res = await apiFetch(`${BASE_URL}/payments/stations/${normId}/logs?${params.toString()}`);
+  return await parsePaymentApiJson(res, 'Failed to load locker ePayment logs.');
+}
+
+/**
+ * PATCH /api/stations/:stationId/payment
+ */
+export async function updateStationPaymentConfig(stationId, { epaymentEnabled, paymentAccountId }) {
+  const normId = encodeURIComponent(String(stationId || '').trim().toUpperCase());
+  const res = await apiFetch(`${BASE_URL}/stations/${normId}/payment`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      epaymentEnabled: Boolean(epaymentEnabled),
+      paymentAccountId: paymentAccountId ? Number(paymentAccountId) : null,
+    }),
+  });
+  const data = await parsePaymentApiJson(res, 'Failed to update locker ePayment configuration.');
+  return data.station;
+}
+
+/**
+ * GET /api/payments/records
+ */
+export async function fetchOperatorPaymentRecords(filters = {}) {
+  const params = new URLSearchParams();
+  if (filters.stationId) params.set('stationId', String(filters.stationId).trim());
+  if (filters.status) params.set('status', String(filters.status).trim());
+  if (filters.search) params.set('search', String(filters.search).trim());
+  if (filters.startDate) params.set('startDate', String(filters.startDate).trim());
+  if (filters.endDate) params.set('endDate', String(filters.endDate).trim());
+  if (filters.page) params.set('page', String(filters.page));
+  if (filters.limit) params.set('limit', String(filters.limit));
+
+  const qs = params.toString();
+  const url = qs ? `${BASE_URL}/payments/records?${qs}` : `${BASE_URL}/payments/records`;
+  const res = await apiFetch(url);
+  const data = await parsePaymentApiJson(res, 'Failed to load payment records.');
+  return {
+    summary: data.summary || {
+      totalCollected: 0,
+      paidCount: 0,
+      pendingCount: 0,
+      failedOrExpiredCount: 0,
+    },
+    pagination: data.pagination || {
+      page: 1,
+      limit: 25,
+      total: 0,
+      totalPages: 1,
+    },
+    records: Array.isArray(data.records) ? data.records : [],
+  };
+}
+

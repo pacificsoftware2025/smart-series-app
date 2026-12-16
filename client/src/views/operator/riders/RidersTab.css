@@ -324,3 +324,74 @@
   justify-content: flex-end;
   gap: 0.6rem;
 }
+
+.riders-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.riders-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.35rem 0.6rem;
+  background-color: #f8fafc;
+  color: #0f172a;
+  border: 1px solid #cbd5e1;
+  border-radius: 5px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.riders-action-btn:hover {
+  border-color: #ea580c;
+  color: #ea580c;
+  background-color: #fff7ed;
+}
+
+.riders-action-btn.is-danger:hover {
+  border-color: #dc2626;
+  color: #dc2626;
+  background-color: #fef2f2;
+}
+
+.riders-confirm-panel {
+  max-width: 440px;
+}
+
+.riders-confirm-body {
+  padding: 1.15rem 1.3rem;
+}
+
+.riders-confirm-text {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: #334155;
+}
+
+.riders-danger-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  background-color: #dc2626;
+  color: #ffffff;
+  border: none;
+  border-radius: 5px;
+  padding: 0.5rem 0.95rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.riders-danger-btn:hover:not(:disabled) {
+  background-color: #b91c1c;
+}
+
+.riders-danger-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}

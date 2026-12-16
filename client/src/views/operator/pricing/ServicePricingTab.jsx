@@ -145,6 +145,7 @@ export function ServicePricingTab(props) {
               num = 0;
             }
             updated.price = num;
+            updated.ratePerKg = num;
           } else {
             updated[field] = value;
           }
@@ -191,6 +192,7 @@ export function ServicePricingTab(props) {
       label: newServiceName.trim(),
       description: newServiceDesc.trim() || 'Laundry service',
       price: parsedPrice,
+      ratePerKg: parsedPrice,
       active: true,
       isCustom: true,
     };
@@ -227,6 +229,7 @@ export function ServicePricingTab(props) {
               num = 0;
             }
             updated.price = num;
+            updated.ratePerKg = num;
           } else {
             updated[field] = value;
           }
@@ -526,7 +529,7 @@ export function ServicePricingTab(props) {
           <div className="sp-panel-head">
             <div>
               <h3 className="sp-panel-title">Laundry Services</h3>
-              <p className="sp-panel-sub">Set service names and prices.</p>
+              <p className="sp-panel-sub">Set service names and price per kg (₱/kg).</p>
             </div>
           </div>
 
@@ -558,6 +561,7 @@ export function ServicePricingTab(props) {
                   placeholder="0"
                   className="sp-num-input"
                 />
+                <span className="sp-unit">/ kg</span>
               </div>
               <button
                 type="button"
@@ -615,6 +619,7 @@ export function ServicePricingTab(props) {
                           onChange={function (e) { handleServiceFieldChange(svc.id, 'price', e.target.value); }}
                           className="sp-num-input"
                         />
+                        <span className="sp-unit">/ kg</span>
                       </div>
 
                       <button
