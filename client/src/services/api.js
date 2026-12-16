@@ -2,25 +2,107 @@ import { ENV } from '../config/env';
 
 const BASE_URL = ENV.apiBaseUrl;
 
-function getStoredAuthToken() {
+let portalAuthFailureHandler = null;
+
+/**
+ * Registers a callback from AuthContext so any 401 or disabled-account 403 response
+ * across portal requests triggers immediate client logout.
+ */
+export function registerAuthFailureHandler(handler) {
+  portalAuthFailureHandler = typeof handler === 'function' ? handler : null;
+}
+
+function readStorageItem(storage, key) {
   try {
-    return (
-      localStorage.getItem('sll_operator_token') ||
-      localStorage.getItem('sll_rider_token') ||
-      ''
-    );
-  } catch (err) {
-    return '';
+    return storage ? storage.getItem(key) : null;
+  } catch {
+    return null;
   }
 }
 
-function apiFetch(url, options = {}) {
+export function getStoredRoleToken(role) {
+  const key = role === 'rider' ? 'sll_rider_token' : 'sll_operator_token';
+  return (
+    readStorageItem(window.sessionStorage, key) ||
+    readStorageItem(window.localStorage, key) ||
+    ''
+  );
+}
+
+export function getStoredRoleProfile(role) {
+  const key = role === 'rider' ? 'sll_rider_profile' : 'sll_operator_profile';
+  const raw =
+    readStorageItem(window.sessionStorage, key) ||
+    readStorageItem(window.localStorage, key);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+export function clearAllPortalSessions() {
+  const keys = [
+    'sll_operator_token',
+    'sll_operator_profile',
+    'sll_rider_token',
+    'sll_rider_profile',
+  ];
+  keys.forEach(function (k) {
+    try { window.localStorage.removeItem(k); } catch {}
+    try { window.sessionStorage.removeItem(k); } catch {}
+  });
+}
+
+export function savePortalSession(role, token, profile, rememberMe = true) {
+  clearAllPortalSessions();
+  const targetStorage = rememberMe === false ? window.sessionStorage : window.localStorage;
+  const tokenKey = role === 'rider' ? 'sll_rider_token' : 'sll_operator_token';
+  const profileKey = role === 'rider' ? 'sll_rider_profile' : 'sll_operator_profile';
+  try {
+    targetStorage.setItem(tokenKey, token);
+    if (profile) {
+      targetStorage.setItem(profileKey, JSON.stringify(profile));
+    }
+  } catch (err) {
+    // Ignore storage quota errors
+  }
+}
+
+function getStoredAuthToken() {
+  return getStoredRoleToken('operator') || getStoredRoleToken('rider') || '';
+}
+
+async function apiFetch(url, options = {}) {
+  const { skipGlobalAuthHandler = false, ...fetchOptions } = options;
+  const headers = { ...(fetchOptions.headers || {}) };
   const token = getStoredAuthToken();
-  const headers = { ...(options.headers || {}) };
   if (token && !headers.Authorization && !headers.authorization) {
     headers.Authorization = `Bearer ${token}`;
   }
-  return fetch(url, { ...options, headers });
+  const hasBearerHeader = Boolean(headers.Authorization || headers.authorization);
+  const res = await fetch(url, { ...fetchOptions, headers });
+
+  if (!skipGlobalAuthHandler && hasBearerHeader && (res.status === 401 || res.status === 403)) {
+    let errBody = {};
+    try {
+      errBody = await res.clone().json();
+    } catch {
+      errBody = {};
+    }
+    const isAccountDisabled = res.status === 403 && errBody && errBody.code === 'ACCOUNT_DISABLED';
+    if (res.status === 401 || isAccountDisabled) {
+      clearAllPortalSessions();
+      if (portalAuthFailureHandler) {
+        portalAuthFailureHandler(
+          (errBody && errBody.message) || 'Your session expired or your account was disabled. Please sign in again.'
+        );
+      }
+    }
+  }
+
+  return res;
 }
 
 /**
@@ -355,13 +437,14 @@ export async function unbindLockerStation(stationId, operatorId) {
  * Body: { username, password }
  * Response: { success: true, message: "Login successful", operator, token }
  */
-export async function loginOperator(username, password) {
+export async function loginOperator(username, password, rememberMe = true) {
   let res;
   try {
     res = await apiFetch(`${BASE_URL}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username: username, password: password }),
+      skipGlobalAuthHandler: true,
     });
   } catch (netErr) {
     throw new Error('Network error: Unable to connect to server. Please check your internet connection.');
@@ -385,12 +468,7 @@ export async function loginOperator(username, password) {
   }
 
   if (data && data.token) {
-    localStorage.removeItem('sll_rider_token');
-    localStorage.removeItem('sll_rider_profile');
-    localStorage.setItem('sll_operator_token', data.token);
-    if (data.operator) {
-      localStorage.setItem('sll_operator_profile', JSON.stringify(data.operator));
-    }
+    savePortalSession('operator', data.token, data.operator, rememberMe);
   }
   return data;
 }
@@ -441,46 +519,79 @@ export async function registerOperator(params) {
   }
 
   if (data && data.token) {
-    localStorage.removeItem('sll_rider_token');
-    localStorage.removeItem('sll_rider_profile');
-    localStorage.setItem('sll_operator_token', data.token);
-    if (data.operator) {
-      localStorage.setItem('sll_operator_profile', JSON.stringify(data.operator));
-    }
+    savePortalSession('operator', data.token, data.operator, true);
   }
   return data;
 }
 
 /**
  * 3. Check Session / Current User Profile
- * Route: GET /api/auth/me
- * Header: Authorization: Bearer <token>
- * Response: { success: true, operator: { ... } }
+ * Throws `{ isAuthError: true }` only on 401/account-disabled 403; throws `{ isTransientError: true }` on 5xx/network errors.
  */
 export async function fetchCurrentOperatorProfile(tokenOverride) {
   let token = tokenOverride;
   if (!token) {
-    token = localStorage.getItem('sll_operator_token');
+    token = getStoredRoleToken('operator');
   }
   if (!token) {
     return null;
   }
 
+  let res;
   try {
-    const res = await apiFetch(`${BASE_URL}/auth/me`, {
+    res = await apiFetch(`${BASE_URL}/auth/me`, {
       headers: { Authorization: 'Bearer ' + token },
+      skipGlobalAuthHandler: true,
     });
-    if (!res.ok) {
-      return null;
+  } catch (netErr) {
+    const err = new Error('Network error verifying operator session.');
+    err.isTransientError = true;
+    throw err;
+  }
+
+  let data = {};
+  try {
+    data = await res.json();
+  } catch {
+    data = {};
+  }
+
+  if (!res.ok) {
+    const isAccountDisabled = res.status === 403 && data && data.code === 'ACCOUNT_DISABLED';
+    if (res.status === 401 || isAccountDisabled) {
+      const authErr = new Error((data && data.message) || 'Operator session expired.');
+      authErr.isAuthError = true;
+      authErr.statusCode = res.status;
+      throw authErr;
     }
-    const data = await res.json();
-    if (data && data.operator) {
-      return data.operator;
-    }
-    return null;
-  } catch (err) {
-    console.warn('[API] Failed to fetch operator session:', err);
-    return null;
+    const transientErr = new Error((data && data.message) || `HTTP ${res.status} checking session.`);
+    transientErr.isTransientError = true;
+    transientErr.statusCode = res.status;
+    throw transientErr;
+  }
+
+  if (data && data.operator) {
+    return data.operator;
+  }
+  return null;
+}
+
+/**
+ * Best-effort backend session revocation via POST /api/auth/logout before clearing client tokens.
+ */
+export async function logoutPortalSession() {
+  const token = getStoredAuthToken();
+  if (!token) return;
+  try {
+    await fetch(`${BASE_URL}/auth/logout`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
+  } catch {
+    // Non-blocking during sign out
   }
 }
 
@@ -520,13 +631,14 @@ export const fetchCurrentOperatorApi = fetchCurrentOperatorProfile;
  * Body: { email, password }
  * Response: { success: true, message: "Rider login successful", rider, token }
  */
-export async function loginRider(email, password) {
+export async function loginRider(email, password, rememberMe = true) {
   let res;
   try {
     res = await apiFetch(`${BASE_URL}/auth/rider/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: email, password: password }),
+      skipGlobalAuthHandler: true,
     });
   } catch (netErr) {
     throw new Error('Network error: Unable to connect to server. Please check your internet connection.');
@@ -550,12 +662,7 @@ export async function loginRider(email, password) {
   }
 
   if (data && data.token) {
-    localStorage.removeItem('sll_operator_token');
-    localStorage.removeItem('sll_operator_profile');
-    localStorage.setItem('sll_rider_token', data.token);
-    if (data.rider) {
-      localStorage.setItem('sll_rider_profile', JSON.stringify(data.rider));
-    }
+    savePortalSession('rider', data.token, data.rider, rememberMe);
   }
   return data;
 }
@@ -610,12 +717,7 @@ export async function registerRider(params) {
   }
 
   if (data && data.token) {
-    localStorage.removeItem('sll_operator_token');
-    localStorage.removeItem('sll_operator_profile');
-    localStorage.setItem('sll_rider_token', data.token);
-    if (data.rider) {
-      localStorage.setItem('sll_rider_profile', JSON.stringify(data.rider));
-    }
+    savePortalSession('rider', data.token, data.rider, true);
   }
   return data;
 }
@@ -764,28 +866,49 @@ export async function fetchFleetRiders() {
 export async function fetchCurrentRiderProfile(tokenOverride) {
   let token = tokenOverride;
   if (!token) {
-    token = localStorage.getItem('sll_rider_token');
+    token = getStoredRoleToken('rider');
   }
   if (!token) {
     return null;
   }
 
+  let res;
   try {
-    const res = await apiFetch(`${BASE_URL}/auth/rider/me`, {
+    res = await apiFetch(`${BASE_URL}/auth/rider/me`, {
       headers: { Authorization: 'Bearer ' + token },
+      skipGlobalAuthHandler: true,
     });
-    if (!res.ok) {
-      return null;
-    }
-    const data = await res.json();
-    if (data && data.rider) {
-      return data.rider;
-    }
-    return null;
-  } catch (err) {
-    console.warn('[API] Failed to fetch rider session:', err);
-    return null;
+  } catch (netErr) {
+    const err = new Error('Network error verifying rider session.');
+    err.isTransientError = true;
+    throw err;
   }
+
+  let data = {};
+  try {
+    data = await res.json();
+  } catch {
+    data = {};
+  }
+
+  if (!res.ok) {
+    const isAccountDisabled = res.status === 403 && data && data.code === 'ACCOUNT_DISABLED';
+    if (res.status === 401 || isAccountDisabled) {
+      const authErr = new Error((data && data.message) || 'Rider session expired.');
+      authErr.isAuthError = true;
+      authErr.statusCode = res.status;
+      throw authErr;
+    }
+    const transientErr = new Error((data && data.message) || `HTTP ${res.status} checking rider session.`);
+    transientErr.isTransientError = true;
+    transientErr.statusCode = res.status;
+    throw transientErr;
+  }
+
+  if (data && data.rider) {
+    return data.rider;
+  }
+  return null;
 }
 
 // ==============================================================================
@@ -931,6 +1054,7 @@ export async function saveOperatorPricing(operatorId, pricingPayload) {
 
 /**
  * Fetches a single order by ID for live customer QR tracking (GET /api/orders/:id).
+ * Passes tracking token via X-Tracking-Token header instead of query string.
  */
 export async function fetchOrderById(orderId, trackingToken = '') {
   if (!orderId) {
@@ -940,8 +1064,12 @@ export async function fetchOrderById(orderId, trackingToken = '') {
   const cleanToken = String(trackingToken || '').trim();
   let res;
   if (cleanToken) {
-    const publicUrl = `${BASE_URL}/orders/${encodeURIComponent(orderId)}?t=${encodeURIComponent(cleanToken)}`;
-    res = await fetch(publicUrl);
+    const publicUrl = `${BASE_URL}/orders/${encodeURIComponent(orderId)}`;
+    res = await fetch(publicUrl, {
+      headers: {
+        'X-Tracking-Token': cleanToken,
+      },
+    });
   } else {
     res = await apiFetch(`${BASE_URL}/orders/${encodeURIComponent(orderId)}`);
   }
@@ -992,12 +1120,15 @@ export async function initPublicOrderPayment(orderId, trackingToken, optionsOrFo
     }
   }
 
+  const cleanToken = String(trackingToken || '').trim();
   const url = `${BASE_URL}/orders/${encodeURIComponent(orderId)}/public-payment/init`;
   const res = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Tracking-Token': cleanToken,
+    },
     body: JSON.stringify({
-      trackingToken: String(trackingToken || '').trim(),
       forceRefresh,
       productType,
       redirectUrl,
@@ -1027,8 +1158,12 @@ export async function initPublicOrderPayment(orderId, trackingToken, optionsOrFo
  */
 export async function pollPublicOrderPaymentStatus(orderId, trackingToken) {
   const cleanToken = String(trackingToken || '').trim();
-  const url = `${BASE_URL}/orders/${encodeURIComponent(orderId)}/public-payment/status?t=${encodeURIComponent(cleanToken)}`;
-  const res = await fetch(url);
+  const url = `${BASE_URL}/orders/${encodeURIComponent(orderId)}/public-payment/status`;
+  const res = await fetch(url, {
+    headers: {
+      'X-Tracking-Token': cleanToken,
+    },
+  });
 
   let data = {};
   try {

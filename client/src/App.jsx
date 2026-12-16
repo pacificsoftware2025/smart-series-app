@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from './context/AuthContext';
 import { ROLES } from './constants/roles';
 import { LoginView } from './views/auth/LoginView';
@@ -16,6 +16,62 @@ import { OperatorView } from './views/operator/OperatorView';
 //   else if (user.role === 'operator') renderOperatorView();
 //   else renderCustomerView();
 // ==============================================================================
+function getTrackingSessionKey(orderId) {
+  return 'sll_track_token_' + String(orderId || '').trim().toUpperCase();
+}
+
+function saveTrackingTokenStorage(orderId, token) {
+  if (!orderId || !token) return;
+  const key = getTrackingSessionKey(orderId);
+  try {
+    window.sessionStorage.setItem(key, token);
+  } catch (err) {
+    // Ignore sessionStorage restrictions
+  }
+  try {
+    window.localStorage.setItem(key, token);
+  } catch (err) {
+    // Ignore localStorage restrictions
+  }
+}
+
+function readTrackingTokenStorage(orderId) {
+  if (!orderId) return '';
+  const key = getTrackingSessionKey(orderId);
+  try {
+    const fromSession = window.sessionStorage.getItem(key);
+    if (fromSession && fromSession.trim() !== '') {
+      return fromSession.trim();
+    }
+  } catch (err) {
+    // Ignore sessionStorage restrictions
+  }
+  try {
+    const fromLocal = window.localStorage.getItem(key);
+    if (fromLocal && fromLocal.trim() !== '') {
+      return fromLocal.trim();
+    }
+  } catch (err) {
+    // Ignore localStorage restrictions
+  }
+  return '';
+}
+
+function clearTrackingTokenStorage(orderId) {
+  if (!orderId) return;
+  const key = getTrackingSessionKey(orderId);
+  try {
+    window.sessionStorage.removeItem(key);
+  } catch (err) {
+    // Ignore sessionStorage error
+  }
+  try {
+    window.localStorage.removeItem(key);
+  } catch (err) {
+    // Ignore localStorage error
+  }
+}
+
 function readTrackedOrderIdFromUrl() {
   try {
     const params = new URLSearchParams(window.location.search);
@@ -29,13 +85,17 @@ function readTrackedOrderIdFromUrl() {
   return '';
 }
 
-function readTrackingTokenFromUrl() {
+function readInitialTrackingToken(orderId) {
   try {
     const params = new URLSearchParams(window.location.search);
     const tokenParam = params.get('t');
-    if (tokenParam) {
-      return tokenParam.trim();
+    if (tokenParam && tokenParam.trim() !== '') {
+      const cleanToken = tokenParam.trim();
+      saveTrackingTokenStorage(orderId, cleanToken);
+      return cleanToken;
     }
+
+    return readTrackingTokenStorage(orderId);
   } catch (err) {
     // Ignore URL parse issues
   }
@@ -50,8 +110,25 @@ export default function App() {
     return readTrackedOrderIdFromUrl();
   });
   const [trackingToken, setTrackingToken] = useState(function () {
-    return readTrackingTokenFromUrl();
+    const initialId = readTrackedOrderIdFromUrl();
+    return readInitialTrackingToken(initialId);
   });
+
+  // Immediately strip sensitive ?t= query parameter from browser address bar/history
+  // once it has been stored in React state + sessionStorage.
+  useEffect(function () {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.has('t')) {
+        params.delete('t');
+        const nextQuery = params.toString();
+        const nextUrl = window.location.pathname + (nextQuery ? '?' + nextQuery : '') + window.location.hash;
+        window.history.replaceState({}, document.title, nextUrl);
+      }
+    } catch (err) {
+      // Ignore history API issues
+    }
+  }, []);
 
   // Manages which of the 2 customer tabs is currently active:
   // 'nearby' (Nearby Locker) or 'active_order' (Active Laundry Tracker)
@@ -63,6 +140,7 @@ export default function App() {
   });
 
   function handleExitTracking() {
+    clearTrackingTokenStorage(trackedOrderId);
     setTrackedOrderId('');
     setTrackingToken('');
     setActiveTab('nearby');

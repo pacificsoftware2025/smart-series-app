@@ -7,7 +7,12 @@ import {
   fetchCurrentOperatorProfile,
   loginRider,
   registerRider,
-  fetchCurrentRiderProfile
+  fetchCurrentRiderProfile,
+  getStoredRoleToken,
+  getStoredRoleProfile,
+  clearAllPortalSessions,
+  logoutPortalSession,
+  registerAuthFailureHandler,
 } from '../services/api';
 
 // ==============================================================================
@@ -35,6 +40,11 @@ export function AuthProvider(props) {
 
   // Global State for the active locker station/location
   const [activeLocation, setActiveLocation] = useState('Central Mall Hub');
+  const [authNotice, setAuthNotice] = useState('');
+
+  function clearAuthNotice() {
+    setAuthNotice('');
+  }
 
   // Logs in as a guest (optionally with Name & Phone provided via Guest Modal)
   // In Vanilla JS: window.appState.user = { name, initials, phone, role: 'guest' };
@@ -121,13 +131,14 @@ export function AuthProvider(props) {
   }
 
   // Resets user state back to null (triggers App.jsx to show LoginView)
-  function logout() {
-    localStorage.removeItem('sll_operator_token');
-    localStorage.removeItem('sll_operator_profile');
-    localStorage.removeItem('sll_rider_token');
-    localStorage.removeItem('sll_rider_profile');
+  function logout(noticeMessage = '') {
+    logoutPortalSession();
+    clearAllPortalSessions();
     setUser(null);
     setActiveOrder(null);
+    if (noticeMessage) {
+      setAuthNotice(noticeMessage);
+    }
   }
 
   // Helper that maps a verified Operator API record into AuthContext state
@@ -187,8 +198,9 @@ export function AuthProvider(props) {
   }
 
   // Logs in via real Operator API (POST /api/auth/login)
-  async function loginOperatorWithApi(username, password) {
-    const data = await loginOperator(username, password);
+  async function loginOperatorWithApi(username, password, rememberMe = true) {
+    setAuthNotice('');
+    const data = await loginOperator(username, password, rememberMe);
     applyOperatorSessionState(data.operator, data.token);
     return data;
   }
@@ -262,8 +274,9 @@ export function AuthProvider(props) {
   }
 
   // Authenticates a Rider via Backend API (POST /api/auth/rider/login)
-  async function loginRiderWithApi(email, password) {
-    const data = await loginRider(email, password);
+  async function loginRiderWithApi(email, password, rememberMe = true) {
+    setAuthNotice('');
+    const data = await loginRider(email, password, rememberMe);
     applyRiderSessionState(data.rider, data.token);
     return data;
   }
@@ -275,11 +288,24 @@ export function AuthProvider(props) {
     return data;
   }
 
+  // Listen globally for 401 or ACCOUNT_DISABLED 403 responses across all portal API calls
+  useEffect(function () {
+    registerAuthFailureHandler(function (reason) {
+      setUser(null);
+      setActiveOrder(null);
+      setAuthNotice(reason || 'Your session expired or your account was disabled. Please sign in again.');
+    });
+    return function () {
+      registerAuthFailureHandler(null);
+    };
+  }, []);
+
   // useEffect with `[]` runs once when the app loads (like `DOMContentLoaded` in Vanilla JS)
-  // to restore either an active Operator session or an active Rider session from localStorage.
+  // to restore either an active Operator or Rider session from sessionStorage/localStorage.
+  // Transient 5xx or offline errors preserve saved tokens instead of logging users out.
   useEffect(function () {
     async function restoreSavedSession() {
-      const savedOperatorToken = localStorage.getItem('sll_operator_token');
+      const savedOperatorToken = getStoredRoleToken('operator');
       if (savedOperatorToken) {
         try {
           const operator = await fetchCurrentOperatorProfile(savedOperatorToken);
@@ -287,14 +313,25 @@ export function AuthProvider(props) {
             applyOperatorSessionState(operator, savedOperatorToken);
             return;
           }
-          localStorage.removeItem('sll_operator_token');
-          localStorage.removeItem('sll_operator_profile');
+          clearAllPortalSessions();
         } catch (err) {
-          console.warn('[AuthContext] Operator session restore skipped:', err);
+          if (err && err.isAuthError) {
+            clearAllPortalSessions();
+            if (err.message) {
+              setAuthNotice(err.message);
+            }
+          } else {
+            const cachedOp = getStoredRoleProfile('operator');
+            if (cachedOp && cachedOp.id) {
+              applyOperatorSessionState(cachedOp, savedOperatorToken);
+            }
+            console.warn('[AuthContext] Transient error verifying operator session; preserving saved token:', err);
+          }
         }
+        return;
       }
 
-      const savedRiderToken = localStorage.getItem('sll_rider_token');
+      const savedRiderToken = getStoredRoleToken('rider');
       if (savedRiderToken) {
         try {
           const rider = await fetchCurrentRiderProfile(savedRiderToken);
@@ -302,10 +339,20 @@ export function AuthProvider(props) {
             applyRiderSessionState(rider, savedRiderToken);
             return;
           }
-          localStorage.removeItem('sll_rider_token');
-          localStorage.removeItem('sll_rider_profile');
+          clearAllPortalSessions();
         } catch (err) {
-          console.warn('[AuthContext] Rider session restore skipped:', err);
+          if (err && err.isAuthError) {
+            clearAllPortalSessions();
+            if (err.message) {
+              setAuthNotice(err.message);
+            }
+          } else {
+            const cachedRider = getStoredRoleProfile('rider');
+            if (cachedRider && cachedRider.id) {
+              applyRiderSessionState(cachedRider, savedRiderToken);
+            }
+            console.warn('[AuthContext] Transient error verifying rider session; preserving saved token:', err);
+          }
         }
       }
     }
@@ -506,6 +553,8 @@ export function AuthProvider(props) {
     updateOrderStatus: updateOrderStatus,
     logout: logout,
     createOrder: createOrder,
+    authNotice: authNotice,
+    clearAuthNotice: clearAuthNotice,
   };
 
   return (

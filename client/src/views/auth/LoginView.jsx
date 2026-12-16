@@ -22,6 +22,8 @@ export function LoginView() {
   const auth = useAuth();
   const loginOperatorWithApi = auth.loginOperatorWithApi;
   const loginRiderWithApi = auth.loginRiderWithApi;
+  const authNotice = auth.authNotice || '';
+  const clearAuthNotice = auth.clearAuthNotice;
 
   // Active role selector: 'operator' | 'rider'
   // useState acts like `let selectedRole = 'operator'` in Vanilla JS,
@@ -108,12 +110,15 @@ export function LoginView() {
     }
 
     setErrorMsg('');
+    if (clearAuthNotice) {
+      clearAuthNotice();
+    }
 
     // Operator Authentication: Backend API endpoint (/api/auth/login) using ggb_ username
     if (selectedRole === 'operator') {
       setIsSubmitting(true);
       try {
-        await loginOperatorWithApi(loginId.trim(), password);
+        await loginOperatorWithApi(loginId.trim(), password, rememberMe);
       } catch (err) {
         let msg = 'Authentication failed';
         if (err && err.message) {
@@ -130,7 +135,7 @@ export function LoginView() {
     // Rider Authentication: Backend API endpoint (/api/auth/rider/login) using email
     setIsSubmitting(true);
     try {
-      await loginRiderWithApi(loginId.trim(), password);
+      await loginRiderWithApi(loginId.trim(), password, rememberMe);
     } catch (err) {
       let riderErrMsg = 'Rider authentication failed';
       if (err && err.message) {
@@ -206,11 +211,11 @@ export function LoginView() {
             </div>
           </div>
 
-          {/* Error Message Alert Banner */}
-          {errorMsg !== '' && (
+          {/* Error / Session Revoked Message Alert Banner */}
+          {(errorMsg !== '' || authNotice !== '') && (
             <div className="ref-error-banner">
               <AlertCircle size={15} />
-              <span>{errorMsg}</span>
+              <span>{errorMsg !== '' ? errorMsg : authNotice}</span>
             </div>
           )}
 

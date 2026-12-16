@@ -58,6 +58,7 @@ export function LockerMonitoringTab({
   const [actuatingBox, setActuatingBox] = useState(null);
   const [togglingBox, setTogglingBox] = useState(null);
   const [selectedBox, setSelectedBox] = useState(null);
+  const [confirmOpenBox, setConfirmOpenBox] = useState(null);
   const [doorOverrides, setDoorOverrides] = useState({});
 
   function getTargetStations() {
@@ -254,11 +255,23 @@ export function LockerMonitoringTab({
     occupancyPercent = Math.round((occupiedCount / totalLockers) * 100);
   }
 
-  // Remote Door Unlock Trigger (queues SDK openBox command on physical kiosk)
-  async function handleRemoteUnlock(e, box) {
+  // Prompts confirmation before remotely unlocking an occupied compartment holding customer items
+  function handleRequestRemoteUnlock(e, box) {
     if (e && e.stopPropagation) {
       e.stopPropagation();
     }
+    if (!box || !hasBoundStation || actuatingBox !== null) {
+      return;
+    }
+    if (box.status === 'occupied') {
+      setConfirmOpenBox(box);
+      return;
+    }
+    executeRemoteUnlock(box);
+  }
+
+  // Remote Door Unlock Trigger (queues SDK openBox command on physical kiosk)
+  async function executeRemoteUnlock(box) {
     if (!box || !hasBoundStation || actuatingBox !== null) {
       return;
     }
@@ -275,6 +288,7 @@ export function LockerMonitoringTab({
       return;
     }
 
+    setConfirmOpenBox(null);
     setActuatingBox(dKey);
     setErrorMsg(null);
 
@@ -309,41 +323,6 @@ export function LockerMonitoringTab({
     } finally {
       setActuatingBox(null);
     }
-  }
-
-  // Remote Door Lock Trigger
-  function handleRelock(e, box) {
-    if (e && e.stopPropagation) {
-      e.stopPropagation();
-    }
-    if (!box) return;
-    const targetStationId = box.stationId || stationId;
-    const normBox = String(box.boxNumber || '').trim().padStart(2, '0');
-    const dKey = makeDoorKey(targetStationId, normBox);
-
-    setDoorOverrides(function (prev) {
-      return Object.assign({}, prev, { [dKey]: false });
-    });
-    setLockersList(function (prev) {
-      return prev.map(function (item) {
-        if (item.doorKey === dKey) {
-          return Object.assign({}, item, {
-            solenoidLocked: true,
-            doorClosed: true,
-          });
-        }
-        return item;
-      });
-    });
-    setSelectedBox(function (prev) {
-      if (prev && prev.doorKey === dKey) {
-        return Object.assign({}, prev, {
-          solenoidLocked: true,
-          doorClosed: true,
-        });
-      }
-      return prev;
-    });
   }
 
   function handleRefreshClick() {
@@ -483,23 +462,12 @@ export function LockerMonitoringTab({
           {box.doorClosed && (
             <button
               type="button"
-              onClick={function (e) { handleRemoteUnlock(e, box); }}
+              onClick={function (e) { handleRequestRemoteUnlock(e, box); }}
               disabled={isActuating || isToggling}
               className="lm-card-btn"
             >
               {isActuating && <span>Opening...</span>}
               {!isActuating && <span>Open Door</span>}
-            </button>
-          )}
-
-          {!box.doorClosed && (
-            <button
-              type="button"
-              onClick={function (e) { handleRelock(e, box); }}
-              disabled={isToggling}
-              className="lm-card-btn is-dark"
-            >
-              Lock Door
             </button>
           )}
 
@@ -820,7 +788,7 @@ export function LockerMonitoringTab({
               {selectedBox.doorClosed && (
                 <button
                   type="button"
-                  onClick={function (e) { handleRemoteUnlock(e, selectedBox); }}
+                  onClick={function (e) { handleRequestRemoteUnlock(e, selectedBox); }}
                   disabled={actuatingBox === selectedBox.doorKey || togglingBox !== null}
                   className="lm-btn-primary"
                 >
@@ -828,15 +796,54 @@ export function LockerMonitoringTab({
                   {actuatingBox !== selectedBox.doorKey && <span>Remote Open #{selectedBox.boxNumber}</span>}
                 </button>
               )}
-              {!selectedBox.doorClosed && (
-                <button
-                  type="button"
-                  onClick={function (e) { handleRelock(e, selectedBox); }}
-                  className="lm-card-btn is-dark"
-                >
-                  Lock #{selectedBox.boxNumber}
-                </button>
-              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 6. CONFIRMATION MODAL FOR OCCUPIED COMPARTMENT REMOTE OPEN */}
+      {confirmOpenBox && (
+        <div className="lm-modal-overlay" onClick={function () { setConfirmOpenBox(null); }}>
+          <div className="lm-modal-card" onClick={function (e) { e.stopPropagation(); }}>
+            <div className="lm-modal-head">
+              <div className="lm-modal-title-group">
+                <h4 className="lm-modal-title">Confirm Remote Open — Box #{confirmOpenBox.boxNumber}</h4>
+                <span className="lm-size-tag">Occupied Compartment</span>
+              </div>
+              <button
+                type="button"
+                onClick={function () { setConfirmOpenBox(null); }}
+                className="lm-modal-close"
+              >
+                Cancel
+              </button>
+            </div>
+            <div className="lm-modal-body">
+              <p style={{ margin: '0 0 10px 0', lineHeight: 1.5 }}>
+                Compartment <strong>#{confirmOpenBox.boxNumber}</strong> at{' '}
+                <strong>{confirmOpenBox.stationId || stationId}</strong> currently contains customer items
+                {confirmOpenBox.orderId ? ` (Order ${confirmOpenBox.orderId})` : ''}.
+              </p>
+              <p style={{ margin: 0, color: '#b45309', fontSize: '13px', lineHeight: 1.5 }}>
+                Solenoid doors stay unlatched once popped open remotely. Only proceed if authorized staff or the customer is physically present at the locker.
+              </p>
+            </div>
+            <div className="lm-modal-foot">
+              <button
+                type="button"
+                onClick={function () { setConfirmOpenBox(null); }}
+                className="lm-card-btn"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={function () { executeRemoteUnlock(confirmOpenBox); }}
+                disabled={actuatingBox !== null}
+                className="lm-btn-primary"
+              >
+                Confirm Open #{confirmOpenBox.boxNumber}
+              </button>
             </div>
           </div>
         </div>

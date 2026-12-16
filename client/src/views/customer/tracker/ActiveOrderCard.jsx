@@ -33,6 +33,36 @@ import './ActiveOrderCard.css';
 // than a clever 1-line expression."
 // ==============================================================================
 
+// Safe URL scheme allowlists preventing javascript:/data:/http: injection from external gateway fields
+function isSafeHttpsUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return false;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    return parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+function isSafeGcashDeepLink(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return false;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    return parsed.protocol === 'https:' || parsed.protocol === 'gcash:';
+  } catch {
+    return false;
+  }
+}
+
+function isSafeQrImageSrc(rawSrc) {
+  if (!rawSrc || typeof rawSrc !== 'string') return false;
+  const clean = rawSrc.trim();
+  if (clean.startsWith('data:image/png;base64,')) {
+    return true;
+  }
+  return isSafeHttpsUrl(clean);
+}
+
 // Determines the CSS class for each circle in the 5-step progress stepper.
 function getStepCircleClass(stepNumber, activeStep, isPaid) {
   if (stepNumber === 5 && activeStep === 5 && isPaid) {
@@ -477,6 +507,27 @@ export function ActiveOrderCard(props) {
 
   const activeOrder = liveOrder || contextOrder;
 
+  // Purge persisted tracking token from sessionStorage & localStorage once the order reaches completed
+  useEffect(function () {
+    if (!activeOrder || !activeOrder.id) {
+      return;
+    }
+    const statusText = String(activeOrder.status || '').trim().toLowerCase();
+    if (statusText === 'completed') {
+      const storageKey = 'sll_track_token_' + String(activeOrder.id).trim().toUpperCase();
+      try {
+        window.sessionStorage.removeItem(storageKey);
+      } catch (err) {
+        // Ignore sessionStorage error
+      }
+      try {
+        window.localStorage.removeItem(storageKey);
+      } catch (err) {
+        // Ignore localStorage error
+      }
+    }
+  }, [activeOrder && activeOrder.id, activeOrder && activeOrder.status]);
+
   // Render QRPH string locally to a crisp PNG data URL whenever prepaySession changes.
   useEffect(function () {
     let cancelled = false;
@@ -779,13 +830,12 @@ export function ActiveOrderCard(props) {
 
     let redirectUrl = '';
     if (selectedMethod === 'GCASH_ONLINE' && typeof window !== 'undefined') {
+      // Do NOT include tracking token (?t=) in V5Pay redirectUrl; tracker keeps token in sessionStorage
       redirectUrl =
         window.location.origin +
         window.location.pathname +
         '?track=' +
         encodeURIComponent(activeOrder.id) +
-        '&t=' +
-        encodeURIComponent(trackingToken) +
         '&paycheck=1';
     }
 
@@ -1578,10 +1628,11 @@ export function ActiveOrderCard(props) {
                 !isQrExpired &&
                 prepaySession &&
                 checkoutMethod === 'GCASH_ONLINE' &&
-                prepaySession.paymentLink && (
+                isSafeHttpsUrl(prepaySession.paymentLink) && (
                   <div className="prepay-qr-body">
                     <a
                       href={prepaySession.paymentLink}
+                      rel="noopener noreferrer"
                       className="prepay-deeplink-btn"
                     >
                       <ExternalLink size={16} />
@@ -1618,9 +1669,11 @@ export function ActiveOrderCard(props) {
                 prepaySession &&
                 checkoutMethod === 'QRPH_GCASH' && (
                   <div className="prepay-qr-body">
-                    {prepaySession.deepLink && (
+                    {isSafeGcashDeepLink(prepaySession.deepLink) && (
                       <a
                         href={prepaySession.deepLink}
+                        target="_blank"
+                        rel="noopener noreferrer"
                         className="prepay-deeplink-btn"
                       >
                         <ExternalLink size={16} />
@@ -1628,7 +1681,7 @@ export function ActiveOrderCard(props) {
                       </a>
                     )}
 
-                    {qrDataUrl !== '' && (
+                    {isSafeQrImageSrc(qrDataUrl) && (
                       <div className="prepay-qr-frame">
                         <img
                           src={qrDataUrl}
@@ -1638,6 +1691,7 @@ export function ActiveOrderCard(props) {
                         <a
                           href={qrDataUrl}
                           download="smart-locker-qrph.png"
+                          rel="noopener noreferrer"
                           className="prepay-save-qr-link"
                         >
                           <Download size={14} />

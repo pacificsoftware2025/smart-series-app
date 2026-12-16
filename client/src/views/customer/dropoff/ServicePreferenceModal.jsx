@@ -24,7 +24,22 @@ export function ServicePreferenceModal(props) {
   const stationData = props.stationData;
   const onCompleteOrder = props.onCompleteOrder;
 
-  // In Vanilla JS: if (!isOpen) return; (Don't render anything if modal is closed)
+  // ============================================================================
+  // LOCAL STATE (useState) explained in Vanilla JS:
+  // Hooks MUST always be called unconditionally before any early return (`if (!isOpen)`),
+  // otherwise React throws a Rules-of-Hooks crash when opening/closing the modal.
+  // ============================================================================
+  const [selectedService, setSelectedService] = useState('Wash, Dry & Fold');
+  const [loadSize, setLoadSize] = useState('Medium (Max 7kg)');
+  const [specialInstructions, setSpecialInstructions] = useState('');
+  const [temperature, setTemperature] = useState('Cold Wash'); // 'Cold Wash' | 'Warm Wash'
+  const [fabricSoftener, setFabricSoftener] = useState(true); // true = Yes, false = No
+
+  // Solenoid door actuation simulation states
+  const [isUnlocking, setIsUnlocking] = useState(false);
+  const [unlockedSuccess, setUnlockedSuccess] = useState(false);
+
+  // Guard clause MUST come after all hooks are declared
   if (!isOpen) {
     return null;
   }
@@ -35,29 +50,10 @@ export function ServicePreferenceModal(props) {
     stationId = stationData.stationId;
   }
 
-  let assignedBox = '03';
+  let assignedBox = '';
   if (stationData && stationData.assignedBox) {
     assignedBox = stationData.assignedBox;
   }
-
-  // ============================================================================
-  // LOCAL STATE (useState) explained in Vanilla JS:
-  // In Vanilla JS:
-  //   let selectedService = 'Wash, Dry & Fold';
-  //   let temperature = 'Cold Wash';
-  //   let fabricSoftener = true;
-  // In React:
-  //   State drives the UI. Updating state causes React to re-render the view.
-  // ============================================================================
-  const [selectedService, setSelectedService] = useState('Wash, Dry & Fold');
-  const [loadSize, setLoadSize] = useState('Medium (Max 7kg)');
-  const [specialInstructions, setSpecialInstructions] = useState('');
-  const [temperature, setTemperature] = useState('Cold Wash'); // 'Cold Wash' | 'Warm Wash'
-  const [fabricSoftener, setFabricSoftener] = useState(true); // true = Yes, false = No
-  
-  // Solenoid door actuation simulation states
-  const [isUnlocking, setIsUnlocking] = useState(false);
-  const [unlockedSuccess, setUnlockedSuccess] = useState(false);
 
   // Laundry load sizes (Small max 5kg, Medium max 7kg, Large max 9kg)
   const LOAD_SIZES = [
