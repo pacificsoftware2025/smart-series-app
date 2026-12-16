@@ -105,12 +105,15 @@ export async function fetchOrders(statusFilter, operatorId) {
  * Driver collects dirty laundry from locker.
  */
 export async function collectOrder(orderId) {
-  const res = await apiFetch(`${BASE_URL}/orders/${orderId}/collect`, {
+  const res = await apiFetch(`${BASE_URL}/orders/${encodeURIComponent(orderId)}/collect`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
   });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return await res.json();
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error((json && json.message) || `HTTP ${res.status} Failed to confirm pickup`);
+  }
+  return json;
 }
 
 /**
@@ -121,13 +124,16 @@ export async function intakeOrder(orderId, weightKg, amount, selectedAddons) {
   if (Array.isArray(selectedAddons)) {
     payload.selectedAddons = selectedAddons;
   }
-  const res = await apiFetch(`${BASE_URL}/orders/${orderId}/intake`, {
+  const res = await apiFetch(`${BASE_URL}/orders/${encodeURIComponent(orderId)}/intake`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return await res.json();
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error((json && json.message) || `HTTP ${res.status} Failed to intake order`);
+  }
+  return json;
 }
 
 /**
@@ -190,16 +196,18 @@ export async function deliverCleanOrder(orderId, boxNumber, stationId = ENV.stat
         body: JSON.stringify(payload),
       });
 
+      const patchJson = await patchRes.json().catch(() => ({}));
       if (!patchRes.ok) {
-        throw new Error(`HTTP ${patchRes.status}`);
+        throw new Error((patchJson && patchJson.message) || `HTTP ${patchRes.status} Failed to confirm delivery`);
       }
-      return await patchRes.json();
+      return patchJson;
     }
 
+    const resJson = await res.json().catch(() => ({}));
     if (!res.ok) {
-      throw new Error(`HTTP ${res.status}`);
+      throw new Error((resJson && resJson.message) || `HTTP ${res.status} Failed to confirm delivery`);
     }
-    return await res.json();
+    return resJson;
   } catch (err) {
     console.warn('[API] deliverCleanOrder failed:', err);
     throw err;

@@ -33,20 +33,22 @@ export function DeliveryWorkflowModal(props) {
   const onConfirmDelivery = props.onConfirmDelivery;
 
   // Available empty compartments fetched from live database
-  const [availableEmptyBoxes, setAvailableEmptyBoxes] = useState(['04', '06', '09']);
+  const [availableEmptyBoxes, setAvailableEmptyBoxes] = useState([]);
   const [isLoadingBoxes, setIsLoadingBoxes] = useState(false);
 
   const [currentStep, setCurrentStep] = useState(1);
   const [flashlightOn, setFlashlightOn] = useState(false);
   const [compartmentUnlocked, setCompartmentUnlocked] = useState(false);
   const [isActuatingRelay, setIsActuatingRelay] = useState(false);
-  const [generatedPin, setGeneratedPin] = useState('842019');
-  const [chosenBoxNumber, setChosenBoxNumber] = useState('06');
+  const [generatedPin, setGeneratedPin] = useState('');
+  const [chosenBoxNumber, setChosenBoxNumber] = useState('');
   const [inputMethod, setInputMethod] = useState('scan'); // 'scan' | 'manual'
   const [manualTagInput, setManualTagInput] = useState('');
   const [scannedBagTag, setScannedBagTag] = useState('');
   const [isSubmittingDelivery, setIsSubmittingDelivery] = useState(false);
   const [openError, setOpenError] = useState('');
+  const [submitError, setSubmitError] = useState('');
+  const [swipeResetKey, setSwipeResetKey] = useState(0);
 
   // Fetch real vacant boxes when modal opens
   useEffect(function () {
@@ -56,6 +58,12 @@ export function DeliveryWorkflowModal(props) {
       setIsActuatingRelay(false);
       setFlashlightOn(false);
       setOpenError('');
+      setSubmitError('');
+      setIsSubmittingDelivery(false);
+      setSwipeResetKey(function (prev) { return prev + 1; });
+      setGeneratedPin('');
+      setAvailableEmptyBoxes([]);
+      setChosenBoxNumber('');
       setInputMethod('scan');
 
       // Initialize bag tag
@@ -75,28 +83,40 @@ export function DeliveryWorkflowModal(props) {
       setScannedBagTag(tag);
       setManualTagInput(tag);
 
-      // Generate initial 6-digit claim PIN preview
-      const randomSixDigit = Math.floor(100000 + Math.random() * 900000);
-      setGeneratedPin(String(randomSixDigit));
-
       // Fetch live available boxes from cloud database
+      const targetStation = (order && (order.stationId || order.station_id)) || '';
+      if (!targetStation) {
+        setIsLoadingBoxes(false);
+        setAvailableEmptyBoxes([]);
+        setChosenBoxNumber('');
+        setOpenError('Missing station ID for this locker order.');
+        return;
+      }
+
       setIsLoadingBoxes(true);
-      const targetStation = (order && (order.stationId || order.station_id)) || 'CMH-01';
       fetchStationCompartments(targetStation)
         .then(function (comps) {
           if (Array.isArray(comps)) {
             const vacant = comps
-              .filter(c => c.status === 'available')
-              .map(c => String(c.box_number).padStart(2, '0'));
-            
+              .filter(function (c) { return c.status === 'available'; })
+              .map(function (c) { return String(c.box_number).padStart(2, '0'); });
+
             if (vacant.length > 0) {
               setAvailableEmptyBoxes(vacant);
               setChosenBoxNumber(vacant[0]);
+            } else {
+              setAvailableEmptyBoxes([]);
+              setChosenBoxNumber('');
             }
+          } else {
+            setAvailableEmptyBoxes([]);
+            setChosenBoxNumber('');
           }
         })
         .catch(function (err) {
           console.warn('[DeliveryWorkflowModal] Error fetching vacant boxes:', err);
+          setAvailableEmptyBoxes([]);
+          setChosenBoxNumber('');
         })
         .finally(function () {
           setIsLoadingBoxes(false);
@@ -161,7 +181,9 @@ export function DeliveryWorkflowModal(props) {
 
   // STEP 2 HANDLER: Pop Selected Available Locker Compartment via Kiosk SDK
   async function handlePopLockerBox() {
-    if (isActuatingRelay) return;
+    if (isActuatingRelay || isLoadingBoxes || availableEmptyBoxes.length === 0 || !chosenBoxNumber) {
+      return;
+    }
     setOpenError('');
     setIsActuatingRelay(true);
 
@@ -225,21 +247,33 @@ export function DeliveryWorkflowModal(props) {
 
   // STEP 3 HANDLER: Swipe Confirm Delivery & Fetch Backend Generated PIN
   async function handleFinalSwipeDelivery() {
+    if (isSubmittingDelivery) {
+      return;
+    }
+
+    setSubmitError('');
     setIsSubmittingDelivery(true);
-    let finalPin = generatedPin;
 
     try {
+      const targetStation = (order && (order.stationId || order.station_id)) || '';
+      if (!targetStation) {
+        throw new Error('Missing station ID for this delivery order.');
+      }
+      if (!chosenBoxNumber) {
+        throw new Error('No locker box selected for delivery.');
+      }
+
       // 1. Post delivery to live backend API (/api/orders/:id/deliver)
-      const targetStation = (order && (order.stationId || order.station_id)) || 'SLL-31690';
       const res = await deliverCleanOrder(order.id, chosenBoxNumber, targetStation);
       const backendPin = extractPinFromResponse(res);
+      let finalPin = '';
 
       if (backendPin) {
         finalPin = backendPin;
         setGeneratedPin(backendPin);
       }
 
-      // 2. Notify parent DriverView with the verified PIN from backend
+      // 2. Notify parent DriverView only after server confirmation
       if (onConfirmDelivery) {
         await onConfirmDelivery(order, {
           pickupBoxNumber: chosenBoxNumber,
@@ -248,18 +282,18 @@ export function DeliveryWorkflowModal(props) {
           apiResponse: res,
         });
       }
+
+      setCurrentStep(4);
     } catch (err) {
-      console.warn('[DeliveryWorkflowModal] deliverCleanOrder failed, using fallback PIN:', err);
-      if (onConfirmDelivery) {
-        onConfirmDelivery(order, {
-          pickupBoxNumber: chosenBoxNumber,
-          claimPin: finalPin,
-          deliveredOnServer: false,
-        });
-      }
+      console.warn('[DeliveryWorkflowModal] deliverCleanOrder failed:', err);
+      const errMessage =
+        (err && err.message) || 'Unable to confirm delivery with server. Please try again.';
+      setSubmitError(errMessage);
+      setSwipeResetKey(function (prev) {
+        return prev + 1;
+      });
     } finally {
       setIsSubmittingDelivery(false);
-      setCurrentStep(4);
     }
   }
 
@@ -315,16 +349,36 @@ export function DeliveryWorkflowModal(props) {
     }
   }
 
-  let pinToDisplay = generatedPin;
-  if (!pinToDisplay || String(pinToDisplay).trim().length === 0) {
-    pinToDisplay = '842019';
-  }
-  const pinDigits = String(pinToDisplay).trim().split('');
-
   let swipeBtnLabel = 'Swipe confirm delivery';
   if (isSubmittingDelivery) {
     swipeBtnLabel = 'Connecting to server...';
   }
+
+  let deliveryDoorStateClass = 'locked';
+  let deliveryDoorStateLabel = 'Ready to Open';
+  if (isActuatingRelay) {
+    deliveryDoorStateClass = 'opening';
+    deliveryDoorStateLabel = 'Unlocking door...';
+  } else if (compartmentUnlocked) {
+    deliveryDoorStateClass = 'open';
+    deliveryDoorStateLabel = 'Door Opened';
+  } else if (isLoadingBoxes) {
+    deliveryDoorStateLabel = 'Loading Boxes...';
+  } else if (availableEmptyBoxes.length === 0) {
+    deliveryDoorStateLabel = 'No Vacant Boxes';
+  }
+
+  let openLockerBtnLabel = 'No Vacant Boxes Available';
+  if (isLoadingBoxes) {
+    openLockerBtnLabel = 'Loading Vacant Boxes...';
+  } else if (isActuatingRelay) {
+    openLockerBtnLabel = 'Opening Box #' + chosenBoxNumber + '...';
+  } else if (chosenBoxNumber) {
+    openLockerBtnLabel = 'Open Locker (Box #' + chosenBoxNumber + ')';
+  }
+
+  const isOpenLockerDisabled =
+    isActuatingRelay || isLoadingBoxes || availableEmptyBoxes.length === 0 || !chosenBoxNumber;
 
   return (
     <div className="delivery-modal-overlay">
@@ -515,12 +569,20 @@ export function DeliveryWorkflowModal(props) {
             {/* Unoccupied Box Selection Pills */}
             <div className="free-boxes-selector-bar">
               <span className="free-boxes-label">Available Empty Boxes:</span>
-              {isLoadingBoxes ? (
+              {isLoadingBoxes && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', color: '#64748b', fontSize: '0.75rem' }}>
                   <Loader2 size={13} className="relay-spinner" />
                   <span>Loading live boxes...</span>
                 </div>
-              ) : (
+              )}
+
+              {!isLoadingBoxes && availableEmptyBoxes.length === 0 && (
+                <div className="free-boxes-empty">
+                  No vacant locker compartments available at this station.
+                </div>
+              )}
+
+              {!isLoadingBoxes && availableEmptyBoxes.length > 0 && (
                 <div className="free-boxes-pills">
                   {availableEmptyBoxes.map(function (boxNum) {
                     return (
@@ -544,15 +606,15 @@ export function DeliveryWorkflowModal(props) {
             <div className={`pw2-hero-card ${compartmentUnlocked ? 'is-open' : ''}`}>
               <div className="pw2-box-tile">
                 <span className="pw2-box-tile-lbl">BOX</span>
-                <span className="pw2-box-tile-num">{chosenBoxNumber}</span>
+                <span className="pw2-box-tile-num">{chosenBoxNumber || '--'}</span>
               </div>
 
               <div className="pw2-hero-info">
                 <h3 className="pw2-locker-name">{stationName}</h3>
                 <div className="pw2-info-line">Customer: <strong>{customerName}</strong></div>
                 <div className="pw2-info-line">Order: <strong>{order.id}</strong></div>
-                <div className={`pw2-state-label ${compartmentUnlocked ? 'open' : isActuatingRelay ? 'opening' : 'locked'}`}>
-                  {isActuatingRelay ? 'Unlocking door...' : compartmentUnlocked ? 'Door Opened' : 'Ready to Open'}
+                <div className={`pw2-state-label ${deliveryDoorStateClass}`}>
+                  {deliveryDoorStateLabel}
                 </div>
               </div>
             </div>
@@ -568,10 +630,10 @@ export function DeliveryWorkflowModal(props) {
                 <button
                   type="button"
                   onClick={handlePopLockerBox}
-                  disabled={isActuatingRelay}
+                  disabled={isOpenLockerDisabled}
                   className="delivery-action-btn scan-btn"
                 >
-                  <span>{isActuatingRelay ? `Opening Box #${chosenBoxNumber}...` : `Open Locker (Box #${chosenBoxNumber})`}</span>
+                  <span>{openLockerBtnLabel}</span>
                 </button>
               )}
 
@@ -628,16 +690,23 @@ export function DeliveryWorkflowModal(props) {
               </div>
             </div>
 
+            {Boolean(submitError) && (
+              <div className="pw-error-box" role="alert">
+                {submitError}
+              </div>
+            )}
+
             <div className="swipe-section-wrapper">
               {isSubmittingDelivery && (
                 <div className="delivery-submitting-badge">
                   <Loader2 size={16} className="relay-spinner" />
-                  <span>Securing Box #{chosenBoxNumber} & fetching PIN from server...</span>
+                  <span>Securing Box #{chosenBoxNumber} &amp; confirming delivery with server...</span>
                 </div>
               )}
-              <SwipeConfirmButton 
+              <SwipeConfirmButton
                 onConfirm={handleFinalSwipeDelivery}
                 disabled={isSubmittingDelivery}
+                resetKey={swipeResetKey}
                 label={swipeBtnLabel}
               />
             </div>

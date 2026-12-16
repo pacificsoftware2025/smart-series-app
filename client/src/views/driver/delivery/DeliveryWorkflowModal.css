@@ -632,3 +632,23 @@
   margin-bottom: 0.65rem;
   animation: modal-fade-in 0.2s ease-out;
 }
+
+.pw-error-box {
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #dc2626;
+  border-radius: 6px;
+  padding: 0.65rem 0.85rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.free-boxes-empty {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #b91c1c;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 4px;
+  padding: 0.5rem 0.65rem;
+}

@@ -14,6 +14,7 @@ export function SwipeConfirmButton(props) {
   const onConfirm = props.onConfirm;
   const disabled = props.disabled;
   const label = props.label;
+  const resetKey = props.resetKey;
 
   let displayLabel = 'Swipe confirm pickup';
   if (label && label.length > 0) {
@@ -28,6 +29,14 @@ export function SwipeConfirmButton(props) {
   const trackRef = useRef(null);
   const startXRef = useRef(0);
   const currentXRef = useRef(0);
+
+  // Reset slider back to start whenever the parent increments resetKey (e.g., on API error)
+  useEffect(function () {
+    setDragX(0);
+    setIsDragging(false);
+    setIsCompleted(false);
+    currentXRef.current = 0;
+  }, [resetKey]);
 
   // Maximum draggable width inside track
   function getMaxDrag() {
@@ -208,7 +217,7 @@ export function SwipeConfirmButton(props) {
           )}
           {isCompleted && (
             <span className="swipe-label-text label-confirmed">
-              Pickup Confirmed!
+              {disabled ? displayLabel : 'Confirmed!'}
             </span>
           )}
         </div>

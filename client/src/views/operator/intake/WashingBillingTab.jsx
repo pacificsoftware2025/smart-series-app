@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '../../../context/AuthContext';
 import {
   CheckCircle2,
+  AlertCircle,
   Printer,
   Plus,
   Minus,
@@ -155,9 +156,14 @@ export function WashingBillingTab(props) {
   const [weightInput, setWeightInput] = useState('');
   const [operatorAddonCounts, setOperatorAddonCounts] = useState({});
 
-  // Notification banner state
+  // Notification & Error banner state
   const [notificationMsg, setNotificationMsg] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
+
+  // Track the active selected order ID in a ref (like a plain mutable JS variable)
+  // so loadOrders does not need selectedBag in its dependency array, preventing infinite polling loops.
+  const selectedOrderIdRef = useRef(null);
 
   // 1. Load operator pricing settings
   useEffect(function () {
@@ -186,27 +192,22 @@ export function WashingBillingTab(props) {
         });
         setBagsList(mapped);
 
-        setSelectedBag(function (prev) {
-          if (prev) {
-            const stillExists = mapped.find(function (b) {
-              return b.orderId === prev.orderId;
-            });
-            if (stillExists) {
-              return stillExists;
-            }
-            if (mapped.length > 0) {
-              return mapped[0];
-            }
-            return null;
-          }
-          if (mapped.length > 0) {
-            return mapped[0];
-          }
-          return null;
-        });
+        const prevSelectedId = selectedOrderIdRef.current;
+        let nextSelected = null;
+        if (prevSelectedId) {
+          nextSelected = mapped.find(function (b) {
+            return b.orderId === prevSelectedId;
+          }) || null;
+        }
+        if (!nextSelected && mapped.length > 0) {
+          nextSelected = mapped[0];
+        }
 
-        if (mapped[0] && !selectedBag) {
-          const initialWt = Number(mapped[0].defaultWeight) || 0;
+        selectedOrderIdRef.current = nextSelected ? nextSelected.orderId : null;
+        setSelectedBag(nextSelected);
+
+        if (!prevSelectedId && nextSelected) {
+          const initialWt = Number(nextSelected.defaultWeight) || 0;
           if (initialWt > 0) {
             setWeightInput(String(initialWt));
           } else {
@@ -219,7 +220,7 @@ export function WashingBillingTab(props) {
     } finally {
       setIsLoading(false);
     }
-  }, [operatorId, pricingConfig, selectedBag]);
+  }, [operatorId, pricingConfig]);
 
   useEffect(function () {
     loadOrders();
@@ -245,6 +246,7 @@ export function WashingBillingTab(props) {
   }
 
   function handleSelectBag(bag) {
+    selectedOrderIdRef.current = bag ? bag.orderId : null;
     setSelectedBag(bag);
 
     let weightToSet = 0;
@@ -258,6 +260,7 @@ export function WashingBillingTab(props) {
     }
     setOperatorAddonCounts({});
     setNotificationMsg('');
+    setErrorMsg('');
   }
 
   function handleAdjustOperatorAddon(addonId, delta) {
@@ -496,16 +499,19 @@ export function WashingBillingTab(props) {
     addonsRunningTotal += Number(invoiceAddonRows[rIdx].lineTotal || 0);
   }
 
-  const totalAmountDue = (baseServiceCost + addonsRunningTotal).toFixed(2);
+  const totalAmountDueNum = Math.round((baseServiceCost + addonsRunningTotal) * 100) / 100;
+  const totalAmountDue = totalAmountDueNum.toFixed(2);
 
   // ============================================================================
   // ACTION: Notify Customer & Change Status to IN WASH (Live API Call)
   // ============================================================================
   async function handleNotifyAndStartWash() {
-    if (!selectedBag || verifiedWeight <= 0) {
+    if (!selectedBag || verifiedWeight <= 0 || totalAmountDueNum <= 0) {
       return;
     }
 
+    setErrorMsg('');
+    setNotificationMsg('');
     setIsProcessing(true);
 
     try {
@@ -520,7 +526,7 @@ export function WashingBillingTab(props) {
         };
       });
 
-      await intakeOrder(selectedBag.orderId, verifiedWeight, parseFloat(totalAmountDue), persistedAddons);
+      await intakeOrder(selectedBag.orderId, verifiedWeight, totalAmountDueNum, persistedAddons);
 
       const processedOrderId = selectedBag.orderId;
       const processedCustomer = selectedBag.customerName;
@@ -530,6 +536,7 @@ export function WashingBillingTab(props) {
       });
       setBagsList(remainingList);
       if (remainingList.length > 0) {
+        selectedOrderIdRef.current = remainingList[0].orderId;
         setSelectedBag(remainingList[0]);
         const nextWt = Number(remainingList[0].defaultWeight) || 0;
         if (nextWt > 0) {
@@ -539,6 +546,7 @@ export function WashingBillingTab(props) {
         }
         setOperatorAddonCounts({});
       } else {
+        selectedOrderIdRef.current = null;
         setSelectedBag(null);
         setWeightInput('');
         setOperatorAddonCounts({});
@@ -551,12 +559,13 @@ export function WashingBillingTab(props) {
       if (onStatusChange) {
         onStatusChange(processedOrderId, 'in_wash', {
           weightKg: verifiedWeight,
-          finalAmountDue: parseFloat(totalAmountDue),
+          finalAmountDue: totalAmountDueNum,
         });
       }
     } catch (err) {
       console.warn('[WashingBillingTab] Intake API error:', err);
-      setNotificationMsg('Order #' + selectedBag.orderId + ' moved to IN WASH (Verified: ' + verifiedWeight.toFixed(1) + ' kg • ₱' + totalAmountDue + ')');
+      const realError = (err && err.message) ? err.message : 'Unable to start wash cycle on server.';
+      setErrorMsg('Failed to start wash for Order #' + selectedBag.orderId + ': ' + realError);
     } finally {
       setIsProcessing(false);
     }
@@ -572,7 +581,7 @@ export function WashingBillingTab(props) {
     setWeightInput(String(rounded));
   }
 
-  const canConfirmWash = !isProcessing && verifiedWeight > 0;
+  const canConfirmWash = !isProcessing && verifiedWeight > 0 && totalAmountDueNum > 0;
 
   return (
     <div className="wb-workspace">
@@ -661,6 +670,13 @@ export function WashingBillingTab(props) {
       {/* RIGHT WORKBENCH: WEIGHING, ADD-ONS & LIVE INVOICE               */}
       {/* --------------------------------------------------------------- */}
       <section className="wb-terminal-panel">
+        {errorMsg !== '' && (
+          <div className="wb-error-banner" role="alert">
+            <AlertCircle size={16} color="#dc2626" />
+            <span>{errorMsg}</span>
+          </div>
+        )}
+
         {notificationMsg !== '' && (
           <div className="wb-toast">
             <div className="wb-toast-left">
@@ -933,7 +949,8 @@ export function WashingBillingTab(props) {
                       <Bell size={16} />
                       {isProcessing && <span>Starting Wash...</span>}
                       {!isProcessing && verifiedWeight <= 0 && <span>Enter Weight (kg) to Start Wash</span>}
-                      {!isProcessing && verifiedWeight > 0 && <span>Confirm &amp; Start Wash</span>}
+                      {!isProcessing && verifiedWeight > 0 && totalAmountDueNum <= 0 && <span>Configure Service Rate (&gt; ₱0.00)</span>}
+                      {!isProcessing && verifiedWeight > 0 && totalAmountDueNum > 0 && <span>Confirm &amp; Start Wash</span>}
                     </button>
 
                     <button

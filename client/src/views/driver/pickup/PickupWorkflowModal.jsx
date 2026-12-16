@@ -14,10 +14,11 @@ import {
   Package,
   MapPin,
   Clock,
-  Keyboard
+  Keyboard,
+  Loader2
 } from 'lucide-react';
 import { SwipeConfirmButton } from '../common/SwipeConfirmButton';
-import { requestRemoteOpenBox } from '../../../services/api';
+import { collectOrder, requestRemoteOpenBox } from '../../../services/api';
 import './PickupWorkflowModal.css';
 
 // ==============================================================================
@@ -45,6 +46,9 @@ export function PickupWorkflowModal(props) {
   const [openError, setOpenError] = useState('');
   const [inputMethod, setInputMethod] = useState('scan'); // 'scan' | 'manual'
   const [manualTagInput, setManualTagInput] = useState('');
+  const [isSubmittingPickup, setIsSubmittingPickup] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+  const [swipeResetKey, setSwipeResetKey] = useState(0);
 
   useEffect(function () {
     if (isOpen) {
@@ -53,6 +57,9 @@ export function PickupWorkflowModal(props) {
       setIsActuatingRelay(false);
       setFlashlightOn(false);
       setOpenError('');
+      setSubmitError('');
+      setIsSubmittingPickup(false);
+      setSwipeResetKey(function (prev) { return prev + 1; });
       setInputMethod('scan');
 
       let tagNumber = '8821';
@@ -72,8 +79,8 @@ export function PickupWorkflowModal(props) {
     return null;
   }
 
-  // Locker & Order safe attributes
-  let targetBox = '03';
+  // Locker & Order attributes (no guessed box number fallback)
+  let targetBox = '';
   if (order.dropoff_box_number) {
     targetBox = String(order.dropoff_box_number).padStart(2, '0');
   } else if (order.compartment_number) {
@@ -97,6 +104,9 @@ export function PickupWorkflowModal(props) {
     try {
       if (!targetStationId) {
         throw new Error('Missing station ID for this locker order.');
+      }
+      if (!targetBox) {
+        throw new Error('Missing compartment box number for this locker order.');
       }
       await requestRemoteOpenBox(targetStationId, targetBox, order.id);
       setCompartmentUnlocked(true);
@@ -156,11 +166,31 @@ export function PickupWorkflowModal(props) {
   // ============================================================================
   // STEP 3 HANDLER: Swipe to Confirm Pickup
   // ============================================================================
-  function handleFinalSwipeConfirm() {
-    if (onConfirmPickup) {
-      onConfirmPickup(order, scannedBagTag);
+  async function handleFinalSwipeConfirm() {
+    if (isSubmittingPickup) {
+      return;
     }
-    setCurrentStep(4);
+
+    setSubmitError('');
+    setIsSubmittingPickup(true);
+
+    try {
+      if (onConfirmPickup) {
+        await onConfirmPickup(order, scannedBagTag);
+      } else {
+        await collectOrder(order.id);
+      }
+      setCurrentStep(4);
+    } catch (err) {
+      const errorMessage =
+        (err && err.message) || 'Unable to confirm pickup with server. Please try again.';
+      setSubmitError(errorMessage);
+      setSwipeResetKey(function (prev) {
+        return prev + 1;
+      });
+    } finally {
+      setIsSubmittingPickup(false);
+    }
   }
 
   function handleFlashlightToggle() {
@@ -212,6 +242,21 @@ export function PickupWorkflowModal(props) {
     }
   }
 
+  let doorStateClass = 'locked';
+  let doorStateLabel = 'Locked';
+  if (isActuatingRelay) {
+    doorStateClass = 'opening';
+    doorStateLabel = 'Unlocking door...';
+  } else if (compartmentUnlocked) {
+    doorStateClass = 'open';
+    doorStateLabel = 'Door Opened';
+  }
+
+  let swipeConfirmLabel = 'Swipe confirm pickup';
+  if (isSubmittingPickup) {
+    swipeConfirmLabel = 'Confirming pickup...';
+  }
+
   return (
     <div className="pickup-modal-overlay">
       <div className="pickup-modal-container">
@@ -236,15 +281,15 @@ export function PickupWorkflowModal(props) {
             <div className={`pw2-hero-card ${compartmentUnlocked ? 'is-open' : ''}`}>
               <div className="pw2-box-tile">
                 <span className="pw2-box-tile-lbl">BOX</span>
-                <span className="pw2-box-tile-num">{targetBox}</span>
+                <span className="pw2-box-tile-num">{targetBox || '--'}</span>
               </div>
 
               <div className="pw2-hero-info">
                 <h3 className="pw2-locker-name">{stationName}</h3>
                 <div className="pw2-info-line">Customer: <strong>{customerName}</strong></div>
                 <div className="pw2-info-line">Order: <strong>{order.id}</strong></div>
-                <div className={`pw2-state-label ${compartmentUnlocked ? 'open' : isActuatingRelay ? 'opening' : 'locked'}`}>
-                  {isActuatingRelay ? 'Unlocking door...' : compartmentUnlocked ? 'Door Opened' : 'Locked'}
+                <div className={`pw2-state-label ${doorStateClass}`}>
+                  {doorStateLabel}
                 </div>
               </div>
             </div>
@@ -453,11 +498,25 @@ export function PickupWorkflowModal(props) {
               </div>
             </div>
 
+            {Boolean(submitError) && (
+              <div className="pw-error-box" role="alert">
+                {submitError}
+              </div>
+            )}
+
             {/* Interactive Swipe Button */}
             <div className="swipe-section-wrapper">
-              <SwipeConfirmButton 
+              {isSubmittingPickup && (
+                <div className="pw-submitting-badge">
+                  <Loader2 size={16} className="relay-spinner" />
+                  <span>Confirming pickup with server...</span>
+                </div>
+              )}
+              <SwipeConfirmButton
                 onConfirm={handleFinalSwipeConfirm}
-                label="Swipe confirm pickup"
+                disabled={isSubmittingPickup}
+                resetKey={swipeResetKey}
+                label={swipeConfirmLabel}
               />
             </div>
           </div>

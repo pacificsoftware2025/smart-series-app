@@ -189,24 +189,18 @@ export function DriverView() {
   }
 
   async function handleConfirmPickup(order, bagTag) {
-    try {
-      // 1. Post collection to live backend
-      await collectOrder(order.id);
+    // 1. Post collection to live backend; propagate errors so modal stays on Step 3
+    await collectOrder(order.id);
 
-      // 2. Refresh local queues
-      loadRouteData();
+    // 2. Refresh local queues
+    await loadRouteData();
 
-      // 3. Sync customer status
-      if (updateOrderStatus && activeOrder && activeOrder.id === order.id) {
-        updateOrderStatus(order.id, 'rider_transit', {
-          lockerNumber: order.lockerNumber,
-          laundryBagNumber: bagTag,
-        });
-      }
-    } catch (err) {
-      console.warn('[DriverView] Collect order error:', err);
-      // Fallback local update
-      setPendingOrders(prev => prev.filter(item => item.id !== order.id));
+    // 3. Sync customer status
+    if (updateOrderStatus && activeOrder && activeOrder.id === order.id) {
+      updateOrderStatus(order.id, 'rider_transit', {
+        lockerNumber: order.lockerNumber,
+        laundryBagNumber: bagTag,
+      });
     }
   }
 
@@ -224,43 +218,24 @@ export function DriverView() {
   }
 
   async function handleConfirmDelivery(order, deliveryData) {
-    let returnBox = '06';
-    if (deliveryData && deliveryData.pickupBoxNumber) {
-      returnBox = deliveryData.pickupBoxNumber;
+    const returnBox = (deliveryData && deliveryData.pickupBoxNumber) || '';
+    const finalPin = (deliveryData && deliveryData.claimPin) || '';
+
+    // 1. Post delivery to live backend if not already executed by modal
+    if (!deliveryData || !deliveryData.deliveredOnServer) {
+      const targetStation = (order && (order.stationId || order.station_id)) || '';
+      await deliverCleanOrder(order.id, returnBox, targetStation);
     }
 
-    let finalPin = '842019';
-    if (deliveryData && deliveryData.claimPin) {
-      finalPin = deliveryData.claimPin;
-    }
+    // 2. Refresh live queues from cloud database
+    await loadRouteData();
 
-    try {
-      // 1. Post delivery to live backend if not already executed by modal
-      if (!deliveryData || !deliveryData.deliveredOnServer) {
-        const targetStation = (order && (order.stationId || order.station_id)) || '';
-        await deliverCleanOrder(order.id, returnBox, targetStation);
-      }
-
-      // 2. Refresh live queues from cloud database
-      loadRouteData();
-
-      // 3. Advance customer active order to ready_for_pickup
-      if (updateOrderStatus && activeOrder && activeOrder.id === order.id) {
-        updateOrderStatus(order.id, 'ready_for_pickup', {
-          pickupBoxNumber: returnBox,
-          claimPin: finalPin,
-          isPaid: false,
-        });
-      }
-    } catch (err) {
-      console.warn('[DriverView] Deliver order error:', err);
-      setDeliveryOrders(function (prev) {
-        return prev.filter(function (item) {
-          return item.id !== order.id;
-        });
-      });
-      setCompletedCount(function (prev) {
-        return prev + 1;
+    // 3. Advance customer active order to ready_for_pickup
+    if (updateOrderStatus && activeOrder && activeOrder.id === order.id) {
+      updateOrderStatus(order.id, 'ready_for_pickup', {
+        pickupBoxNumber: returnBox,
+        claimPin: finalPin,
+        isPaid: false,
       });
     }
   }
