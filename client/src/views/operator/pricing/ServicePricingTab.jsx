@@ -355,13 +355,9 @@ export function ServicePricingTab(props) {
     };
 
     try {
-      const result = await saveOperatorPricing(operatorId, payload);
+      await saveOperatorPricing(operatorId, payload);
       setStatusType('success');
-      if (result && result.savedOffline) {
-        setStatusMessage('Service & Pricing settings saved locally.');
-      } else {
-        setStatusMessage('Service & Pricing settings saved.');
-      }
+      setStatusMessage('Service & Pricing settings saved.');
       if (onPricingSaved) {
         onPricingSaved(payload);
       }

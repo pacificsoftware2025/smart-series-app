@@ -46,7 +46,7 @@ const INITIAL_FORM = {
   appKey: '',
   secretKey: '',
   merchantName: '',
-  signType: 'MD5',
+  signType: 'HMAC-SHA256',
   isEnabled: true,
 };
 
@@ -109,7 +109,7 @@ export function MerchantManagementTab({ onMerchantsChanged }) {
       appKey: account.appKey || '',
       secretKey: '',
       merchantName: account.merchantName || '',
-      signType: account.signType || 'MD5',
+      signType: account.signType || 'HMAC-SHA256',
       isEnabled: Boolean(account.isEnabled),
     });
     setShowSecret(false);
@@ -121,6 +121,8 @@ export function MerchantManagementTab({ onMerchantsChanged }) {
     if (isSaving) return;
     setModalOpen(false);
     setEditingAccount(null);
+    setFormState(INITIAL_FORM);
+    setShowSecret(false);
     setFormError('');
   }
 
@@ -180,6 +182,8 @@ export function MerchantManagementTab({ onMerchantsChanged }) {
 
       setModalOpen(false);
       setEditingAccount(null);
+      setFormState(INITIAL_FORM);
+      setShowSecret(false);
       await loadMerchants();
       if (onMerchantsChanged) {
         onMerchantsChanged();
@@ -526,6 +530,7 @@ export function MerchantManagementTab({ onMerchantsChanged }) {
                         : 'Secret Key'
                     }
                     className="mm-input mm-mono mm-input-secret"
+                    autoComplete="new-password"
                     required={!editingAccount}
                   />
                   <button

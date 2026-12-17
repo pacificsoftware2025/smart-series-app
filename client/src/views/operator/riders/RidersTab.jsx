@@ -25,14 +25,21 @@ function formatDateTime(value) {
   });
 }
 
-function generateRiderPassword() {
+function generateRiderPassword(length = 12) {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
-  let out = '';
-  for (let i = 0; i < 10; i += 1) {
-    const idx = Math.floor(Math.random() * chars.length);
-    out = out + chars[idx];
+  const maxValidByte = Math.floor(256 / chars.length) * chars.length;
+  const result = [];
+  const buf = new Uint8Array(32);
+
+  while (result.length < length) {
+    window.crypto.getRandomValues(buf);
+    for (let i = 0; i < buf.length && result.length < length; i += 1) {
+      if (buf[i] < maxValidByte) {
+        result.push(chars[buf[i] % chars.length]);
+      }
+    }
   }
-  return out;
+  return result.join('');
 }
 
 // ==============================================================================
@@ -55,7 +62,7 @@ export function RidersTab() {
   const [password, setPassword] = useState('');
   const [vehiclePlate, setVehiclePlate] = useState('');
   const [assignedRoute, setAssignedRoute] = useState('');
-  const [showPassword, setShowPassword] = useState(true);
+  const [showPassword, setShowPassword] = useState(false);
   const [formError, setFormError] = useState('');
   const [isCreating, setIsCreating] = useState(false);
 
@@ -66,7 +73,7 @@ export function RidersTab() {
   // Change Password Modal state
   const [pwModalRider, setPwModalRider] = useState(null);
   const [newRiderPassword, setNewRiderPassword] = useState('');
-  const [showNewPassword, setShowNewPassword] = useState(true);
+  const [showNewPassword, setShowNewPassword] = useState(false);
   const [pwFormError, setPwFormError] = useState('');
   const [isUpdatingPw, setIsUpdatingPw] = useState(false);
 
@@ -93,6 +100,20 @@ export function RidersTab() {
     loadRiders();
   }, []);
 
+  // Automatically dismiss plaintext rider credentials from screen/memory after 60 seconds.
+  useEffect(function () {
+    if (!createdRiderCreds) {
+      return undefined;
+    }
+    const timerId = setTimeout(function () {
+      setCreatedRiderCreds(null);
+      setCopiedCreds(false);
+    }, 60000);
+    return function () {
+      clearTimeout(timerId);
+    };
+  }, [createdRiderCreds]);
+
   function handleOpenModal() {
     setName('');
     setEmail('');
@@ -100,13 +121,18 @@ export function RidersTab() {
     setPassword(generateRiderPassword());
     setVehiclePlate('');
     setAssignedRoute('');
-    setShowPassword(true);
+    setShowPassword(false);
     setFormError('');
     setModalOpen(true);
   }
 
   function handleCloseModal() {
+    if (isCreating) {
+      return;
+    }
     setModalOpen(false);
+    setPassword('');
+    setShowPassword(false);
     setFormError('');
   }
 
@@ -122,8 +148,8 @@ export function RidersTab() {
       setFormError('A valid email address is required.');
       return;
     }
-    if (!password || password.length < 6) {
-      setFormError('Password must be at least 6 characters long.');
+    if (!password || password.length < 10) {
+      setFormError('Password must be at least 10 characters long.');
       return;
     }
 
@@ -148,6 +174,8 @@ export function RidersTab() {
         vehiclePlate: createdRider.vehiclePlate,
       });
       setCopiedCreds(false);
+      setPassword('');
+      setShowPassword(false);
       setModalOpen(false);
       await loadRiders();
     } catch (err) {
@@ -179,7 +207,7 @@ export function RidersTab() {
   function handleOpenPwModal(rider) {
     setPwModalRider(rider);
     setNewRiderPassword(generateRiderPassword());
-    setShowNewPassword(true);
+    setShowNewPassword(false);
     setPwFormError('');
   }
 
@@ -188,6 +216,8 @@ export function RidersTab() {
       return;
     }
     setPwModalRider(null);
+    setNewRiderPassword('');
+    setShowNewPassword(false);
     setPwFormError('');
   }
 
@@ -198,8 +228,8 @@ export function RidersTab() {
     }
     setPwFormError('');
 
-    if (!newRiderPassword || newRiderPassword.length < 6) {
-      setPwFormError('New password must be at least 6 characters long.');
+    if (!newRiderPassword || newRiderPassword.length < 10) {
+      setPwFormError('New password must be at least 10 characters long.');
       return;
     }
 
@@ -216,6 +246,8 @@ export function RidersTab() {
         vehiclePlate: updated.vehiclePlate || pwModalRider.vehiclePlate || '—',
       });
       setCopiedCreds(false);
+      setNewRiderPassword('');
+      setShowNewPassword(false);
       setPwModalRider(null);
     } catch (err) {
       setPwFormError(err.message);
@@ -586,7 +618,8 @@ export function RidersTab() {
                     id="rider-password"
                     type={getPasswordInputType()}
                     className="riders-form-input"
-                    placeholder="Temporary Password"
+                    placeholder="Minimum 10 characters"
+                    autoComplete="new-password"
                     value={password}
                     onChange={function (e) { setPassword(e.target.value); }}
                   />
@@ -667,7 +700,8 @@ export function RidersTab() {
                     id="rider-new-pw"
                     type={getNewPwInputType()}
                     className="riders-form-input"
-                    placeholder="Temporary Password"
+                    placeholder="Minimum 10 characters"
+                    autoComplete="new-password"
                     value={newRiderPassword}
                     onChange={function (e) { setNewRiderPassword(e.target.value); }}
                   />

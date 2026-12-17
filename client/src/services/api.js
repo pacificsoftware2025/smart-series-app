@@ -42,6 +42,27 @@ export function getStoredRoleProfile(role) {
   }
 }
 
+export function clearPricingCaches() {
+  try {
+    const keysToRemove = [];
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const k = window.localStorage.key(i);
+      if (
+        k &&
+        (k.indexOf('sll_operator_pricing_') === 0 ||
+          k.indexOf('sll_operator_addon_categories_') === 0)
+      ) {
+        keysToRemove.push(k);
+      }
+    }
+    keysToRemove.forEach(function (k) {
+      window.localStorage.removeItem(k);
+    });
+  } catch (err) {
+    // Ignore storage iteration errors
+  }
+}
+
 export function clearAllPortalSessions() {
   const keys = [
     'sll_operator_token',
@@ -53,6 +74,7 @@ export function clearAllPortalSessions() {
     try { window.localStorage.removeItem(k); } catch {}
     try { window.sessionStorage.removeItem(k); } catch {}
   });
+  clearPricingCaches();
 }
 
 export function savePortalSession(role, token, profile, rememberMe = true) {
@@ -111,8 +133,10 @@ async function apiFetch(url, options = {}) {
 export async function fetchStationCompartments(stationId = ENV.stationId) {
   try {
     const res = await apiFetch(`${BASE_URL}/stations/${stationId}/compartments`);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const json = await res.json();
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error((json && json.message) || `HTTP ${res.status} Failed to fetch compartments`);
+    }
     return json.compartments || [];
   } catch (err) {
     console.warn('[API] Failed to fetch compartments:', err);
@@ -160,8 +184,10 @@ export async function fetchOrdersWithMeta(statusFilter, operatorId) {
     if (operatorId) params.append('operatorId', operatorId);
     const qs = params.toString() ? `?${params.toString()}` : '';
     const res = await apiFetch(`${BASE_URL}/orders${qs}`);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const json = await res.json();
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error((json && json.message) || `HTTP ${res.status} Failed to fetch orders`);
+    }
     return {
       orders: json && Array.isArray(json.data) ? json.data : [],
       smsGatewayEnabled: Boolean(json && json.smsGatewayEnabled),
@@ -224,8 +250,10 @@ export async function intakeOrder(orderId, weightKg, amount, selectedAddons) {
 export async function fetchStationAvailability(stationId = ENV.stationId) {
   try {
     const res = await apiFetch(`${BASE_URL}/stations/${stationId}/availability`);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const json = await res.json();
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error((json && json.message) || `HTTP ${res.status} Failed to fetch availability`);
+    }
     return json.availability || [];
   } catch (err) {
     console.warn('[API] Failed to fetch availability:', err);
@@ -242,8 +270,11 @@ export async function createDropoffOrder(data) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
   });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return await res.json();
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error((json && json.message) || `HTTP ${res.status} Failed to create drop-off order`);
+  }
+  return json;
 }
 
 /**
@@ -375,10 +406,10 @@ export async function fetchLockerStations(operatorId) {
       url = BASE_URL + '/stations?operatorId=' + encodeURIComponent(operatorId);
     }
     const res = await apiFetch(url);
+    const json = await res.json().catch(() => ({}));
     if (!res.ok) {
-      throw new Error('HTTP ' + res.status + ' Failed to fetch locker stations');
+      throw new Error((json && json.message) || 'HTTP ' + res.status + ' Failed to fetch locker stations');
     }
-    const json = await res.json();
     if (json.stations) {
       return json.stations;
     }
@@ -990,13 +1021,6 @@ export async function fetchOperatorPricing(operatorId) {
 export async function saveOperatorPricing(operatorId, pricingPayload) {
   const cacheKey = getPricingCacheKey(operatorId);
 
-  // Cache locally immediately so Billing reflects changes without delay
-  try {
-    localStorage.setItem(cacheKey, JSON.stringify(pricingPayload));
-  } catch (storageErr) {
-    // Ignore storage write error
-  }
-
   let res;
   try {
     res = await apiFetch(BASE_URL + '/pricing', {
@@ -1010,11 +1034,7 @@ export async function saveOperatorPricing(operatorId, pricingPayload) {
       }),
     });
   } catch (netErr) {
-    return {
-      success: true,
-      savedOffline: true,
-      pricing: pricingPayload,
-    };
+    throw new Error('Network error: Unable to connect to server to save pricing settings.');
   }
 
   let data = {};
@@ -1025,14 +1045,6 @@ export async function saveOperatorPricing(operatorId, pricingPayload) {
   }
 
   if (!res.ok) {
-    // If server has not deployed /api/pricing yet (404), keep local cache gracefully
-    if (res.status === 404) {
-      return {
-        success: true,
-        savedOffline: true,
-        pricing: pricingPayload,
-      };
-    }
     let errorMsg = 'HTTP ' + res.status + ' Failed to save pricing settings';
     if (data && data.message) {
       errorMsg = data.message;
@@ -1043,6 +1055,12 @@ export async function saveOperatorPricing(operatorId, pricingPayload) {
   if (data && data.pricing) {
     try {
       localStorage.setItem(cacheKey, JSON.stringify(data.pricing));
+    } catch (storageErr) {
+      // Ignore storage write error
+    }
+  } else {
+    try {
+      localStorage.setItem(cacheKey, JSON.stringify(pricingPayload));
     } catch (storageErr) {
       // Ignore storage write error
     }
@@ -1281,7 +1299,7 @@ function buildTrimmedMerchantPayload(payload, includeEmptySecret = false) {
     }
   }
   if (payload.signType !== undefined) {
-    out.signType = String(payload.signType || 'MD5').trim().toUpperCase();
+    out.signType = String(payload.signType || 'HMAC-SHA256').trim().toUpperCase();
   }
   if (payload.isEnabled !== undefined) {
     out.isEnabled = Boolean(payload.isEnabled);
@@ -1310,7 +1328,7 @@ export async function createOperatorMerchant(payload) {
       merchantNo: payload.merchantNo,
       appKey: payload.appKey,
       secretKey: payload.secretKey,
-      signType: payload.signType || 'MD5',
+      signType: payload.signType || 'HMAC-SHA256',
       isEnabled: payload.isEnabled !== undefined ? payload.isEnabled : true,
     },
     true

@@ -11,6 +11,7 @@ import {
   getStoredRoleToken,
   getStoredRoleProfile,
   clearAllPortalSessions,
+  clearPricingCaches,
   logoutPortalSession,
   registerAuthFailureHandler,
 } from '../services/api';
@@ -46,94 +47,11 @@ export function AuthProvider(props) {
     setAuthNotice('');
   }
 
-  // Logs in as a guest (optionally with Name & Phone provided via Guest Modal)
-  // In Vanilla JS: window.appState.user = { name, initials, phone, role: 'guest' };
-  function loginAsGuest(guestName, guestPhone) {
-    let nameToUse = 'Guest User';
-    if (guestName && guestName.trim().length > 0) {
-      nameToUse = guestName.trim();
-    }
-
-    let phoneToUse = '9XX XXX XXXX';
-    if (guestPhone && guestPhone.trim().length > 0) {
-      phoneToUse = guestPhone.trim();
-    }
-
-    let initials = 'GU';
-    const parts = nameToUse.split(' ');
-    if (parts.length >= 2) {
-      initials = (parts[0][0] + parts[1][0]).toUpperCase();
-    } else if (nameToUse.length >= 2) {
-      initials = nameToUse.substring(0, 2).toUpperCase();
-    }
-
-    setUser({
-      name: nameToUse,
-      initials: initials,
-      phone: phoneToUse,
-      role: ROLES.GUEST,
-      location: 'Central Mall Hub',
-    });
-  }
-
-  // Logs in as verified customer Jamie Davis (or with phone provided from Sign-In)
-  function loginAsCustomer(customerPhone) {
-    let phoneToUse = '917 000 0000';
-    if (customerPhone && customerPhone.trim().length > 0) {
-      phoneToUse = customerPhone.trim();
-    }
-
-    setUser({
-      name: 'Jamie Davis',
-      initials: 'JD',
-      phone: phoneToUse,
-      role: ROLES.CUSTOMER,
-      location: 'Central Mall Hub',
-    });
-  }
-
-  // ============================================================================
-  // SIGN UP NEW CUSTOMER explained in Vanilla JS:
-  // In Vanilla JS:
-  //   window.appState.user = { name, initials, role: 'customer' };
-  //   updateHeaderDOM();
-  // In React:
-  //   Calling setUser(...) causes all components listening to AuthContext to re-render.
-  // ============================================================================
-  function signupCustomer(name, phone) {
-    let customerInitials = 'NC';
-    if (name && name.trim().length > 0) {
-      const parts = name.trim().split(' ');
-      if (parts.length >= 2) {
-        customerInitials = (parts[0][0] + parts[1][0]).toUpperCase();
-      } else {
-        customerInitials = parts[0].substring(0, 2).toUpperCase();
-      }
-    }
-
-    let customerName = 'New Customer';
-    if (name && name.trim().length > 0) {
-      customerName = name.trim();
-    }
-
-    let customerPhone = '917 000 0000';
-    if (phone && phone.trim().length > 0) {
-      customerPhone = phone.trim();
-    }
-
-    setUser({
-      name: customerName,
-      initials: customerInitials,
-      phone: customerPhone,
-      role: ROLES.CUSTOMER,
-      location: 'Central Mall Hub',
-    });
-  }
-
   // Resets user state back to null (triggers App.jsx to show LoginView)
   function logout(noticeMessage = '') {
     logoutPortalSession();
     clearAllPortalSessions();
+    clearPricingCaches();
     setUser(null);
     setActiveOrder(null);
     if (noticeMessage) {
@@ -252,6 +170,13 @@ export function AuthProvider(props) {
       riderId = rider.id;
     }
 
+    let riderOperatorId = null;
+    if (rider && rider.operatorId) {
+      riderOperatorId = Number(rider.operatorId);
+    } else if (rider && rider.operator_id) {
+      riderOperatorId = Number(rider.operator_id);
+    }
+
     let statusToUse = 'active';
     if (rider && rider.status) {
       statusToUse = rider.status;
@@ -260,6 +185,7 @@ export function AuthProvider(props) {
     setUser({
       id: riderId,
       riderId: riderId,
+      operatorId: riderOperatorId,
       name: riderName,
       initials: initials,
       email: emailToUse,
@@ -358,51 +284,6 @@ export function AuthProvider(props) {
     }
     restoreSavedSession();
   }, []);
-
-  // Logs in as Delivery Driver / Field Ops Route Rider
-  function loginAsRider(riderName, vanPlate) {
-    let nameToUse = 'Marco Valdes';
-    if (riderName && riderName.trim().length > 0) {
-      nameToUse = riderName.trim();
-    }
-
-    let vanToUse = 'Van #04 (Route Metro)';
-    if (vanPlate && vanPlate.trim().length > 0) {
-      vanToUse = vanPlate.trim();
-    }
-
-    setUser({
-      name: nameToUse,
-      initials: 'MV',
-      phone: '918 555 7788',
-      role: ROLES.RIDER,
-      van: vanToUse,
-      location: 'Metro Central Route',
-    });
-  }
-
-  // Logs in as Central Facility Laundry Operator / Station Staff
-  // In Vanilla JS: window.appState.user = { name, role: 'operator', station };
-  function loginAsOperator(operatorName, stationName) {
-    let nameToUse = 'Elena Rostova';
-    if (operatorName && operatorName.trim().length > 0) {
-      nameToUse = operatorName.trim();
-    }
-
-    let stationToUse = 'Central Laundry Hub (Station #01)';
-    if (stationName && stationName.trim().length > 0) {
-      stationToUse = stationName.trim();
-    }
-
-    setUser({
-      name: nameToUse,
-      initials: 'ER',
-      phone: '919 555 3322',
-      role: ROLES.OPERATOR,
-      station: stationToUse,
-      location: 'Central Laundry Facility',
-    });
-  }
 
   // Updates active order status and attaches laundry bag, locker, and delivery claim fields
   function updateOrderStatus(orderId, newStatus, extraData) {
@@ -516,7 +397,9 @@ export function AuthProvider(props) {
       console.warn('[AuthContext] Dropoff API failed, falling back to local state:', err);
     }
 
-    const randomId = Math.floor(1000 + Math.random() * 9000);
+    const randArr = new Uint32Array(1);
+    window.crypto.getRandomValues(randArr);
+    const randomId = 1000 + (randArr[0] % 9000);
 
     const newOrder = {
       id: 'ORD-' + randomId,
@@ -541,13 +424,8 @@ export function AuthProvider(props) {
     activeOrder: activeOrder,
     activeLocation: activeLocation,
     setActiveLocation: setActiveLocation,
-    loginAsGuest: loginAsGuest,
-    loginAsCustomer: loginAsCustomer,
-    signupCustomer: signupCustomer,
-    loginAsRider: loginAsRider,
     loginRiderWithApi: loginRiderWithApi,
     registerRiderWithApi: registerRiderWithApi,
-    loginAsOperator: loginAsOperator,
     loginOperatorWithApi: loginOperatorWithApi,
     registerOperatorWithApi: registerOperatorWithApi,
     updateOrderStatus: updateOrderStatus,

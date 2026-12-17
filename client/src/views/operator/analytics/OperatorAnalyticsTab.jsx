@@ -646,9 +646,6 @@ export function OperatorAnalyticsTab(props) {
         stationId: targetStationId || 'ALL',
       });
       setAnalytics(data);
-      if (!targetMonth && data && data.selectedMonth) {
-        setSelectedMonth(data.selectedMonth);
-      }
     } catch (err) {
       setErrorMsg(err.message || 'Unable to load analytics.');
     } finally {

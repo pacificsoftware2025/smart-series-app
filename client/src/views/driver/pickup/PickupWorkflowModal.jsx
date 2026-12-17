@@ -66,7 +66,7 @@ export function PickupWorkflowModal(props) {
       if (order && order.id) {
         const digits = order.id.replace(/\D/g, '');
         if (digits.length >= 4) {
-          tagNumber = digits.substring(0, 4);
+          tagNumber = digits.slice(-4);
         }
       }
       const initialTag = 'BAG-' + tagNumber;
