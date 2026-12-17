@@ -86,49 +86,6 @@ function computeAxisScale(maxValue, isInteger) {
   };
 }
 
-function FleetRingGauge(props) {
-  const online = Number(props.online) || 0;
-  const total = Number(props.total) || 0;
-  let pct = 0;
-  if (total > 0) {
-    pct = Math.round((online / total) * 100);
-  }
-
-  const size = 58;
-  const stroke = 6;
-  const radius = (size - stroke) / 2;
-  const circumference = 2 * Math.PI * radius;
-  const dashOffset = circumference - (pct / 100) * circumference;
-
-  return (
-    <div className="oa-ring-wrap" aria-label={pct + '% online'}>
-      <svg width={size} height={size} viewBox={'0 0 ' + size + ' ' + size}>
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
-          fill="none"
-          stroke="#f1f5f9"
-          strokeWidth={stroke}
-        />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
-          fill="none"
-          stroke="#059669"
-          strokeWidth={stroke}
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={dashOffset}
-          transform={'rotate(-90 ' + (size / 2) + ' ' + (size / 2) + ')'}
-        />
-      </svg>
-      <span className="oa-ring-label">{pct}%</span>
-    </div>
-  );
-}
-
 function buildMonotoneCurve(points) {
   if (!points || points.length === 0) {
     return '';
@@ -747,16 +704,10 @@ export function OperatorAnalyticsTab(props) {
           {/* TIER 1: 3 KPI Cards */}
           <section className="oa-kpi-grid">
             <div className="oa-kpi-card">
-              <div className="oa-card-split">
-                <div>
-                  <span className="oa-eyebrow">TOTAL LOCKER</span>
-                  <div className="oa-hero-val">{analytics.totalStations}</div>
-                </div>
-                <FleetRingGauge
-                  online={analytics.onlineStations || 0}
-                  total={analytics.totalStations || 0}
-                />
+              <div className="oa-card-top">
+                <span className="oa-eyebrow">TOTAL LOCKER</span>
               </div>
+              <div className="oa-hero-val">{analytics.totalStations}</div>
 
               <div className="oa-footer-trio">
                 <div className="oa-footer-col">
