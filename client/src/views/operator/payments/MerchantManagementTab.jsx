@@ -559,6 +559,19 @@ export function MerchantManagementTab({ onMerchantsChanged }) {
                 />
               </div>
 
+              <div className="mm-field">
+                <label className="mm-label">Signature Type</label>
+                <select
+                  value={formState.signType}
+                  onChange={(e) => setFormState({ ...formState, signType: e.target.value })}
+                  className="mm-select"
+                >
+                  <option value="HMAC-SHA256">HMAC-SHA256 (Recommended)</option>
+                  <option value="MD5">MD5 (Legacy)</option>
+                </select>
+                <span className="mm-helper">Must match V5Pay Merchant Portal → Application → Secret Config</span>
+              </div>
+
               <div className="mm-modal-footer">
                 <button type="button" className="mm-btn-secondary" onClick={closeModal} disabled={isSaving}>
                   Cancel
