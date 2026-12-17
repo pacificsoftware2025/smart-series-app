@@ -368,18 +368,6 @@
   line-height: 1.15;
 }
 
-.htimeline-active-note {
-  margin: 0;
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--slate-600);
-  background-color: var(--slate-50);
-  border: 1px solid var(--slate-200);
-  border-radius: 6px;
-  padding: 0.5rem 0.65rem;
-  line-height: 1.35;
-}
-
 .vtimeline-list {
   display: flex;
   flex-direction: column;

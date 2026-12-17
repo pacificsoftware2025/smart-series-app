@@ -1142,16 +1142,6 @@ export function ActiveOrderCard(props) {
               <span className={getStepLabelClass(5, currentStep, isPaid)}>Ready</span>
             </div>
           </div>
-
-          <p className="htimeline-active-note">
-            {currentStep === 1 && 'Secured in Box #' + (activeOrder.lockerNumber || '01') + '. Waiting for rider pickup.'}
-            {currentStep === 2 && 'Collected from locker and on the way to the washing facility.'}
-            {currentStep === 3 && 'Your laundry is being washed, dried, and folded.'}
-            {currentStep === 4 && 'Wash complete. Rider is delivering your clean laundry back to the locker.'}
-            {currentStep === 5 && !isPaid && !isOrderCompleted && 'Delivered to Box #' + (activeOrder.lockerNumber || '01') + ' for pickup.'}
-            {currentStep === 5 && isPaid && !isOrderCompleted && 'Payment confirmed. Ready to collect from Box #' + (activeOrder.lockerNumber || '01') + '.'}
-            {currentStep === 5 && isOrderCompleted && 'Laundry collected from Box #' + (activeOrder.lockerNumber || '01') + '. Thank you!'}
-          </p>
         </div>
 
         {/* ------------------------------------------------------------- */}
