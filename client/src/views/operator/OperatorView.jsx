@@ -13,7 +13,6 @@ import {
   ChevronDown,
   ArrowUpRight,
   RotateCw,
-  Plus,
   Loader2,
   Waves,
   Tag,
@@ -962,17 +961,6 @@ export function OperatorView() {
               </div>
             )}
           </div>
-
-            <div className="canvas-header-actions">
-              <button
-                type="button"
-                onClick={function () { setActiveNav('washing'); }}
-                className="canvas-action-pill-btn"
-              >
-                <Plus size={14} />
-                <span>New Order (F2)</span>
-              </button>
-            </div>
           </header>
         )}
 

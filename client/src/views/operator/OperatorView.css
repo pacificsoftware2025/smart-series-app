@@ -532,34 +532,6 @@
   background-color: #10b981;
 }
 
-.canvas-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-}
-
-/* Black pill action button matching "Create new Metric" in reference */
-.canvas-action-pill-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  background-color: #0f172a;
-  color: #ffffff;
-  border: none;
-  border-radius: 5px;
-  padding: 0.45rem 1rem;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-}
-
-.canvas-action-pill-btn:hover {
-  background-color: #1e293b;
-  transform: translateY(-1px);
-}
-
 /* ------------------------------------------------------------- */
 /* 3. TOP METRICS STRIP (Matches Reference 4-Metric Card)        */
 /* Total Sales $3245 | Total Spend $3245 | Paid out | Returns    */
