@@ -227,10 +227,13 @@ export async function collectOrder(orderId) {
 /**
  * Facility operator weighs and calculates bill.
  */
-export async function intakeOrder(orderId, weightKg, amount, selectedAddons) {
+export async function intakeOrder(orderId, weightKg, amount, selectedAddons, billableLoads) {
   const payload = { weightKg, amount };
   if (Array.isArray(selectedAddons)) {
     payload.selectedAddons = selectedAddons;
+  }
+  if (billableLoads !== null && billableLoads !== undefined && billableLoads !== '') {
+    payload.billableLoads = Number(billableLoads);
   }
   const res = await apiFetch(`${BASE_URL}/orders/${encodeURIComponent(orderId)}/intake`, {
     method: 'POST',

@@ -855,4 +855,86 @@
   font-size: 0.9rem;
   font-weight: 800;
   color: #ea580c;
+  white-space: nowrap;
+}
+
+/* Billable Loads Stepper inside Weigh-In Scale */
+.wb-loads-row {
+  margin-top: 0.65rem;
+  padding-top: 0.65rem;
+  border-top: 1px dashed #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.wb-loads-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.wb-loads-label {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.wb-loads-sub {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #64748b;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.wb-loads-reset-btn {
+  border: none;
+  background: transparent;
+  color: #ea580c;
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.wb-loads-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.wb-loads-step-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 5px;
+  border: 1px solid #cbd5e1;
+  background-color: #f1f5f9;
+  color: #0f172a;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.wb-loads-step-btn:hover:not(:disabled) {
+  background-color: #ea580c;
+  border-color: #ea580c;
+  color: #ffffff;
+}
+
+.wb-loads-step-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.wb-loads-count {
+  min-width: 64px;
+  text-align: center;
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: #0f172a;
 }

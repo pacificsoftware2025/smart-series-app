@@ -10,7 +10,7 @@ import './ServicePricingTab.css';
 // ==============================================================================
 // REACT COMPONENT: ServicePricingTab
 // Clean, symbol-free Service & Pricing configuration for Operators:
-//   1. Services (flat laundry service prices)
+//   1. Services (per-load laundry service prices and optional max kg)
 //   2. Weight Rules (minimum billable & compartment max kg)
 //   3. Add-ons (detergents, softeners, surcharges with custom categories)
 // Strictly zero emojis, zero decorative symbols, and zero ternary operators.
@@ -48,6 +48,7 @@ export function ServicePricingTab(props) {
   const [newServiceName, setNewServiceName] = useState('');
   const [newServiceDesc, setNewServiceDesc] = useState('');
   const [newServicePrice, setNewServicePrice] = useState('');
+  const [newServiceMaxKg, setNewServiceMaxKg] = useState('');
 
   function readSavedAddonCategories(storageKey) {
     try {
@@ -146,6 +147,16 @@ export function ServicePricingTab(props) {
             }
             updated.price = num;
             updated.ratePerKg = num;
+          } else if (field === 'maxKg') {
+            if (value === '') {
+              updated.maxKg = 0;
+            } else {
+              let kgNum = parseFloat(value);
+              if (isNaN(kgNum) || kgNum < 0) {
+                kgNum = 0;
+              }
+              updated.maxKg = Math.round(kgNum * 100) / 100;
+            }
           } else {
             updated[field] = value;
           }
@@ -187,12 +198,20 @@ export function ServicePricingTab(props) {
       parsedPrice = 0;
     }
 
+    let parsedMaxKg = parseFloat(newServiceMaxKg);
+    if (isNaN(parsedMaxKg) || parsedMaxKg < 0) {
+      parsedMaxKg = 0;
+    } else {
+      parsedMaxKg = Math.round(parsedMaxKg * 100) / 100;
+    }
+
     const newItem = {
       id: 'custom_svc_' + Date.now(),
       label: newServiceName.trim(),
       description: newServiceDesc.trim() || 'Laundry service',
       price: parsedPrice,
       ratePerKg: parsedPrice,
+      maxKg: parsedMaxKg,
       active: true,
       isCustom: true,
     };
@@ -201,6 +220,7 @@ export function ServicePricingTab(props) {
     setNewServiceName('');
     setNewServiceDesc('');
     setNewServicePrice('');
+    setNewServiceMaxKg('');
     setStatusMessage('');
   }
 
@@ -525,7 +545,7 @@ export function ServicePricingTab(props) {
           <div className="sp-panel-head">
             <div>
               <h3 className="sp-panel-title">Laundry Services</h3>
-              <p className="sp-panel-sub">Set service names and price per kg (₱/kg).</p>
+              <p className="sp-panel-sub">Set price per load (₱) and max kg per load. Leave Max kg blank for a flat per-item price.</p>
             </div>
           </div>
 
@@ -536,7 +556,7 @@ export function ServicePricingTab(props) {
                 type="text"
                 value={newServiceName}
                 onChange={function (e) { setNewServiceName(e.target.value); }}
-                placeholder="Service name (e.g. Wash & Dry)"
+                placeholder="Service name (e.g. Full Service)"
                 className="sp-text-input"
               />
               <input
@@ -554,10 +574,25 @@ export function ServicePricingTab(props) {
                   min="0"
                   value={newServicePrice}
                   onChange={function (e) { setNewServicePrice(e.target.value); }}
-                  placeholder="0"
+                  placeholder="195"
                   className="sp-num-input"
+                  aria-label="Price per load"
                 />
-                <span className="sp-unit">/ kg</span>
+                <span className="sp-unit">/ load</span>
+              </div>
+              <div className="sp-price-box">
+                <span className="sp-unit">Max</span>
+                <input
+                  type="number"
+                  step="0.5"
+                  min="0"
+                  value={newServiceMaxKg}
+                  onChange={function (e) { setNewServiceMaxKg(e.target.value); }}
+                  placeholder="8"
+                  className="sp-num-input sp-kg-input"
+                  aria-label="Max kg per load"
+                />
+                <span className="sp-unit">kg</span>
               </div>
               <button
                 type="button"
@@ -583,6 +618,11 @@ export function ServicePricingTab(props) {
                   svcPriceVal = svc.price;
                 } else if (svc.ratePerKg !== undefined) {
                   svcPriceVal = svc.ratePerKg;
+                }
+
+                let svcMaxKgVal = '';
+                if (svc.maxKg !== undefined && Number(svc.maxKg) > 0) {
+                  svcMaxKgVal = String(svc.maxKg);
                 }
 
                 return (
@@ -614,8 +654,24 @@ export function ServicePricingTab(props) {
                           value={svcPriceVal}
                           onChange={function (e) { handleServiceFieldChange(svc.id, 'price', e.target.value); }}
                           className="sp-num-input"
+                          aria-label="Service price per load"
                         />
-                        <span className="sp-unit">/ kg</span>
+                        <span className="sp-unit">/ load</span>
+                      </div>
+
+                      <div className="sp-price-box">
+                        <span className="sp-unit">Max</span>
+                        <input
+                          type="number"
+                          step="0.5"
+                          min="0"
+                          value={svcMaxKgVal}
+                          placeholder="Flat"
+                          onChange={function (e) { handleServiceFieldChange(svc.id, 'maxKg', e.target.value); }}
+                          className="sp-num-input sp-kg-input"
+                          aria-label="Service max kg per load"
+                        />
+                        <span className="sp-unit">kg</span>
                       </div>
 
                       <button

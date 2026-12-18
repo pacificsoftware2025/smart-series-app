@@ -271,13 +271,50 @@ function getBillBreakdown(order) {
   }
 
   let baseServiceCost = null;
-  if (hasPricing) {
+  if (
+    order &&
+    order.serviceCharge !== null &&
+    order.serviceCharge !== undefined &&
+    !isNaN(order.serviceCharge)
+  ) {
+    baseServiceCost = Math.max(0, Number(order.serviceCharge));
+  } else if (hasPricing) {
     baseServiceCost = Math.max(0, total - addonsTotal);
+  }
+
+  let billableLoads = null;
+  if (order && order.billableLoads !== null && order.billableLoads !== undefined && !isNaN(order.billableLoads)) {
+    const parsedLoads = Number(order.billableLoads);
+    if (parsedLoads >= 1) {
+      billableLoads = parsedLoads;
+    }
+  }
+
+  let serviceMaxKg = 0;
+  if (order && order.serviceMaxKg !== null && order.serviceMaxKg !== undefined && !isNaN(order.serviceMaxKg)) {
+    serviceMaxKg = Math.max(0, Number(order.serviceMaxKg));
+  }
+
+  let serviceLineSubtitle = 'Standard load';
+  if (billableLoads !== null) {
+    const loadWord = billableLoads === 1 ? 'load' : 'loads';
+    if (weight !== null && serviceMaxKg > 0) {
+      serviceLineSubtitle = billableLoads + ' ' + loadWord + ' (' + weight + ' kg, max ' + serviceMaxKg + ' kg/load)';
+    } else if (serviceMaxKg > 0) {
+      serviceLineSubtitle = billableLoads + ' ' + loadWord + ' (max ' + serviceMaxKg + ' kg/load)';
+    } else if (weight !== null) {
+      serviceLineSubtitle = billableLoads + ' ' + loadWord + ' (' + weight + ' kg)';
+    } else {
+      serviceLineSubtitle = billableLoads + ' ' + loadWord;
+    }
+  } else if (weight !== null) {
+    serviceLineSubtitle = weight + ' kg verified';
   }
 
   return {
     hasPricing: hasPricing,
     serviceName: serviceName,
+    serviceLineSubtitle: serviceLineSubtitle,
     weight: weight,
     baseServiceCost: baseServiceCost !== null ? baseServiceCost.toFixed(2) : null,
     addons: addons,
@@ -380,6 +417,10 @@ function mapBackendOrderToCard(row) {
     stepNumber: mapStatusToStep(row.status),
     weightKg: weightValue,
     priceEstimate: amountValue,
+    serviceUnitPrice: row.service_unit_price !== null && row.service_unit_price !== undefined ? parseFloat(row.service_unit_price) : null,
+    serviceMaxKg: row.service_max_kg !== null && row.service_max_kg !== undefined ? parseFloat(row.service_max_kg) : null,
+    billableLoads: row.billable_loads !== null && row.billable_loads !== undefined ? parseInt(row.billable_loads, 10) : null,
+    serviceCharge: row.service_charge !== null && row.service_charge !== undefined ? parseFloat(row.service_charge) : null,
     isPaid: Boolean(row.is_paid),
     epaymentEnabled: Boolean(row.epayment_enabled),
     canPrepay: Boolean(row.can_prepay),
@@ -1159,7 +1200,7 @@ export function ActiveOrderCard(props) {
                 <span className="spec-value-strong">{activeOrder.serviceType}</span>
               </div>
               <div className="spec-item">
-                <span className="spec-label">Load Size</span>
+                <span className="spec-label">Locker Size</span>
                 <span className="spec-value-strong">{activeOrder.loadSize}</span>
               </div>
               <div className="spec-item">
@@ -1218,9 +1259,7 @@ export function ActiveOrderCard(props) {
                 <div className="breakdown-row">
                   <div className="breakdown-item-info">
                     <span className="breakdown-item-name">{bill.serviceName}</span>
-                    <span className="breakdown-item-sub">
-                      {bill.weight !== null ? bill.weight + ' kg verified' : 'Standard load'}
-                    </span>
+                    <span className="breakdown-item-sub">{bill.serviceLineSubtitle}</span>
                   </div>
                   <span className="breakdown-item-amount">₱{bill.baseServiceCost}</span>
                 </div>
@@ -1347,9 +1386,7 @@ export function ActiveOrderCard(props) {
                   <div className="breakdown-row">
                     <div className="breakdown-item-info">
                       <span className="breakdown-item-name">{bill.serviceName}</span>
-                      <span className="breakdown-item-sub">
-                        {bill.weight !== null ? bill.weight + ' kg verified' : 'Standard load'}
-                      </span>
+                      <span className="breakdown-item-sub">{bill.serviceLineSubtitle}</span>
                     </div>
                     <span className="breakdown-item-amount">₱{bill.baseServiceCost}</span>
                   </div>

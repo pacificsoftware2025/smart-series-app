@@ -20,15 +20,58 @@ import {
 } from '../../../services/api';
 import './WashingBillingTab.css';
 
+// Calculates the service charge using per-load rounding UP.
+// Example: price = 195, maxKg = 8 -> 1..8 kg = 1 load (₱195), 8.1..16 kg = 2 loads (₱390).
+// If maxKg <= 0 (flat per-item service), autoLoads stays 1.
+function calculateServiceLoadCharge(weightKg, unitPrice, maxKg, manualLoads) {
+  const wt = Number(weightKg) || 0;
+  const price = Math.round(Math.max(0, Number(unitPrice) || 0) * 100) / 100;
+  const limitKg = Math.round(Math.max(0, Number(maxKg) || 0) * 100) / 100;
+
+  let autoLoads = 1;
+  if (limitKg > 0 && wt > 0) {
+    const ratio = Math.round((wt / limitKg) * 1e9) / 1e9;
+    autoLoads = Math.max(1, Math.ceil(ratio));
+  }
+
+  let billableLoads = autoLoads;
+  if (manualLoads !== null && manualLoads !== undefined) {
+    const parsedManual = Number(manualLoads);
+    if (Number.isInteger(parsedManual) && parsedManual >= 1) {
+      billableLoads = Math.min(50, parsedManual);
+    }
+  }
+
+  return {
+    unitPrice: price,
+    maxKg: limitKg,
+    autoLoads: autoLoads,
+    billableLoads: billableLoads,
+    serviceCharge: Math.round(billableLoads * price * 100) / 100,
+  };
+}
+
 // Matches an order's service_tier label against the operator's configured services
-function resolveServicePrice(serviceTierLabel, servicesList) {
+function resolveServiceConfig(serviceTierLabel, servicesList) {
   const cleanTier = String(serviceTierLabel || '').trim().toLowerCase();
 
-  function readSvcPrice(svc) {
+  function readSvc(svc) {
+    let price = 0;
     if (svc && svc.price !== undefined) {
-      return Number(svc.price) || 0;
+      price = Number(svc.price) || 0;
+    } else if (svc) {
+      price = Number(svc.ratePerKg) || 0;
     }
-    return Number(svc && svc.ratePerKg) || 0;
+    let maxKg = 0;
+    if (svc && svc.maxKg !== undefined) {
+      maxKg = Number(svc.maxKg) || 0;
+    } else if (svc) {
+      maxKg = Number(svc.max_kg) || 0;
+    }
+    if (maxKg < 0) {
+      maxKg = 0;
+    }
+    return { price: price, maxKg: maxKg };
   }
 
   if (Array.isArray(servicesList) && servicesList.length > 0) {
@@ -36,7 +79,7 @@ function resolveServicePrice(serviceTierLabel, servicesList) {
     for (let i = 0; i < servicesList.length; i++) {
       const svc = servicesList[i];
       if (String(svc.label || '').trim().toLowerCase() === cleanTier) {
-        return readSvcPrice(svc);
+        return readSvc(svc);
       }
     }
     // 2. Keyword fallback for standard service tiers
@@ -44,27 +87,27 @@ function resolveServicePrice(serviceTierLabel, servicesList) {
       const item = servicesList[j];
       const lbl = String(item.label || '').toLowerCase();
       if (cleanTier.indexOf('wash only') !== -1 && lbl.indexOf('wash only') !== -1) {
-        return readSvcPrice(item);
+        return readSvc(item);
       }
       if ((cleanTier.indexOf('press') !== -1 || cleanTier.indexOf('iron') !== -1) && (lbl.indexOf('press') !== -1 || lbl.indexOf('iron') !== -1)) {
-        return readSvcPrice(item);
+        return readSvc(item);
       }
       if (cleanTier.indexOf('fold') !== -1 && lbl.indexOf('fold') !== -1) {
-        return readSvcPrice(item);
+        return readSvc(item);
       }
       if (cleanTier === 'wash & dry' && lbl === 'wash & dry') {
-        return readSvcPrice(item);
+        return readSvc(item);
       }
     }
     // 3. First active service fallback
     for (let k = 0; k < servicesList.length; k++) {
       if (servicesList[k].active) {
-        return readSvcPrice(servicesList[k]);
+        return readSvc(servicesList[k]);
       }
     }
   }
 
-  return 0;
+  return { price: 0, maxKg: 0 };
 }
 
 // Helper to map DB order to billing bag item using dynamic operator pricing
@@ -76,7 +119,7 @@ function mapOrderToBag(order, pricingConfig) {
   }
   const tagCode = 'BAG-' + tagSuffix;
 
-  const rate = resolveServicePrice(order.service_tier, pricingConfig.services);
+  const rate = resolveServiceConfig(order.service_tier, pricingConfig.services).price;
 
   let bagStatus = 'pending_intake';
   if (order.status === 'in_wash') {
@@ -152,8 +195,9 @@ export function WashingBillingTab(props) {
   const [isLoading, setIsLoading] = useState(true);
   const [scannedInput, setScannedInput] = useState('');
 
-  // Scale weight + operator-added add-on quantities ({ [addonId]: extraQty })
+  // Scale weight + optional manual load override (null = auto from weight) + add-on counts
   const [weightInput, setWeightInput] = useState('');
+  const [manualLoads, setManualLoads] = useState(null);
   const [operatorAddonCounts, setOperatorAddonCounts] = useState({});
 
   // Notification & Error banner state
@@ -258,6 +302,7 @@ export function WashingBillingTab(props) {
     } else {
       setWeightInput('');
     }
+    setManualLoads(null);
     setOperatorAddonCounts({});
     setNotificationMsg('');
     setErrorMsg('');
@@ -310,12 +355,14 @@ export function WashingBillingTab(props) {
     } else {
       setWeightInput(nextWeight.toFixed(1));
     }
+    setManualLoads(null);
   }
 
   function handleDirectWeightChange(e) {
     const rawVal = e.target.value;
     if (rawVal === '') {
       setWeightInput('');
+      setManualLoads(null);
       return;
     }
     const val = parseFloat(rawVal);
@@ -325,6 +372,7 @@ export function WashingBillingTab(props) {
       } else {
         setWeightInput(rawVal);
       }
+      setManualLoads(null);
     }
   }
 
@@ -363,15 +411,39 @@ export function WashingBillingTab(props) {
   }
   const verifiedWeight = Math.round(parsedWeight * 10) / 10;
 
-  let ratePerKg = 0;
+  let serviceConfig = { price: 0, maxKg: 0 };
   if (selectedBag) {
-    ratePerKg = resolveServicePrice(selectedBag.serviceType, pricingConfig.services);
+    serviceConfig = resolveServiceConfig(selectedBag.serviceType, pricingConfig.services);
   }
 
-  const baseServiceCost = Math.round((verifiedWeight * ratePerKg) * 100) / 100;
-  let weightCalcSubtitle = 'Enter weight (kg) × ₱' + ratePerKg.toFixed(2) + '/kg';
-  if (verifiedWeight > 0) {
-    weightCalcSubtitle = verifiedWeight.toFixed(1) + ' kg × ₱' + ratePerKg.toFixed(2) + '/kg';
+  const loadCalc = calculateServiceLoadCharge(verifiedWeight, serviceConfig.price, serviceConfig.maxKg, manualLoads);
+  const baseServiceCost = loadCalc.serviceCharge;
+  const hasMaxKgRule = loadCalc.maxKg > 0;
+  const loadWord = loadCalc.billableLoads === 1 ? 'load' : 'loads';
+
+  let pkgPriceDisplay = '₱' + loadCalc.unitPrice.toFixed(2);
+  let weightRuleHint = 'Flat rate (no max kg limit)';
+  let pkgLimitLabel = 'Flat rate';
+  if (hasMaxKgRule) {
+    pkgPriceDisplay = '₱' + loadCalc.unitPrice.toFixed(2) + ' / load';
+    weightRuleHint = 'Max ' + loadCalc.maxKg + ' kg per load (rounded up)';
+    pkgLimitLabel = 'Max ' + loadCalc.maxKg + ' kg/load';
+  }
+
+  let serviceLineSubtitle = 'Enter weight at shop scale';
+  if (verifiedWeight > 0 && hasMaxKgRule) {
+    serviceLineSubtitle =
+      loadCalc.billableLoads + ' ' + loadWord + ' (' + verifiedWeight.toFixed(1) + ' kg, max ' + loadCalc.maxKg + ' kg/load)';
+  } else if (verifiedWeight > 0) {
+    serviceLineSubtitle =
+      loadCalc.billableLoads + ' ' + loadWord + ' (' + verifiedWeight.toFixed(1) + ' kg, flat rate)';
+  } else if (hasMaxKgRule) {
+    serviceLineSubtitle = 'Enter weight at shop scale (max ' + loadCalc.maxKg + ' kg/load)';
+  } else {
+    serviceLineSubtitle = 'Flat rate • ₱' + loadCalc.unitPrice.toFixed(2);
+  }
+  if (manualLoads !== null) {
+    serviceLineSubtitle = serviceLineSubtitle + ' • adjusted';
   }
 
   const activeAddonsList = (pricingConfig.addons || []).filter(function (a) {
@@ -502,6 +574,21 @@ export function WashingBillingTab(props) {
   const totalAmountDueNum = Math.round((baseServiceCost + addonsRunningTotal) * 100) / 100;
   const totalAmountDue = totalAmountDueNum.toFixed(2);
 
+  function handleLoadsAdjust(delta) {
+    let nextLoads = loadCalc.billableLoads + delta;
+    if (nextLoads < 1) {
+      nextLoads = 1;
+    }
+    if (nextLoads > 50) {
+      nextLoads = 50;
+    }
+    if (nextLoads === loadCalc.autoLoads) {
+      setManualLoads(null);
+    } else {
+      setManualLoads(nextLoads);
+    }
+  }
+
   // ============================================================================
   // ACTION: Notify Customer & Change Status to IN WASH (Live API Call)
   // ============================================================================
@@ -526,10 +613,11 @@ export function WashingBillingTab(props) {
         };
       });
 
-      await intakeOrder(selectedBag.orderId, verifiedWeight, totalAmountDueNum, persistedAddons);
+      await intakeOrder(selectedBag.orderId, verifiedWeight, totalAmountDueNum, persistedAddons, loadCalc.billableLoads);
 
       const processedOrderId = selectedBag.orderId;
       const processedCustomer = selectedBag.customerName;
+      const processedLoadsText = loadCalc.billableLoads + ' ' + loadWord;
 
       const remainingList = bagsList.filter(function (b) {
         return b.orderId !== selectedBag.orderId;
@@ -544,16 +632,18 @@ export function WashingBillingTab(props) {
         } else {
           setWeightInput('');
         }
+        setManualLoads(null);
         setOperatorAddonCounts({});
       } else {
         selectedOrderIdRef.current = null;
         setSelectedBag(null);
         setWeightInput('');
+        setManualLoads(null);
         setOperatorAddonCounts({});
       }
 
       setNotificationMsg(
-        processedCustomer + ' • ' + verifiedWeight.toFixed(1) + ' kg • Total: ₱' + totalAmountDue + ' • Order #' + processedOrderId + ' moved to IN WASH'
+        processedCustomer + ' • ' + verifiedWeight.toFixed(1) + ' kg • ' + processedLoadsText + ' • Total: ₱' + totalAmountDue + ' • Order #' + processedOrderId + ' moved to IN WASH'
       );
 
       if (onStatusChange) {
@@ -579,6 +669,7 @@ export function WashingBillingTab(props) {
   function handlePresetWeight(kgValue) {
     const rounded = Math.round(kgValue * 10) / 10;
     setWeightInput(String(rounded));
+    setManualLoads(null);
   }
 
   const canConfirmWash = !isProcessing && verifiedWeight > 0 && totalAmountDueNum > 0;
@@ -754,17 +845,17 @@ export function WashingBillingTab(props) {
                     <div className="wb-pkg-display-info">
                       <span className="wb-pkg-display-name">{selectedBag.serviceType}</span>
                       <span className="wb-pkg-display-meta">
-                        {selectedBag.loadSizeTier} • {selectedBag.temperature}
+                        {pkgLimitLabel} • Locker: {selectedBag.loadSizeTier} • {selectedBag.temperature}
                       </span>
                     </div>
-                    <span className="wb-pkg-display-price">₱{ratePerKg.toFixed(2)}/kg</span>
+                    <span className="wb-pkg-display-price">{pkgPriceDisplay}</span>
                   </div>
                 </div>
 
                 <div className="wb-section-box">
                   <div className="wb-section-head">
                     <span className="wb-section-label">WEIGH-IN SCALE</span>
-                    <span className="wb-section-hint">₱{ratePerKg.toFixed(2)} / kg</span>
+                    <span className="wb-section-hint">{weightRuleHint}</span>
                   </div>
 
                   <div className="wb-scale-row">
@@ -818,6 +909,49 @@ export function WashingBillingTab(props) {
                         </button>
                       );
                     })}
+                  </div>
+
+                  <div className="wb-loads-row">
+                    <div className="wb-loads-info">
+                      <span className="wb-loads-label">Billable Loads</span>
+                      {manualLoads === null ? (
+                        <span className="wb-loads-sub">Auto-calculated from weight</span>
+                      ) : (
+                        <span className="wb-loads-sub">
+                          Adjusted from {loadCalc.autoLoads}
+                          <button
+                            type="button"
+                            onClick={function () { setManualLoads(null); }}
+                            className="wb-loads-reset-btn"
+                          >
+                            Reset
+                          </button>
+                        </span>
+                      )}
+                    </div>
+                    <div className="wb-loads-stepper">
+                      <button
+                        type="button"
+                        onClick={function () { handleLoadsAdjust(-1); }}
+                        disabled={loadCalc.billableLoads <= 1}
+                        className="wb-loads-step-btn"
+                        aria-label="Decrease billable loads"
+                      >
+                        <Minus size={14} />
+                      </button>
+                      <span className="wb-loads-count">
+                        {loadCalc.billableLoads} {loadWord}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={function () { handleLoadsAdjust(1); }}
+                        disabled={loadCalc.billableLoads >= 50}
+                        className="wb-loads-step-btn"
+                        aria-label="Increase billable loads"
+                      >
+                        <Plus size={14} />
+                      </button>
+                    </div>
                   </div>
                 </div>
 
@@ -903,7 +1037,7 @@ export function WashingBillingTab(props) {
                     <div className="wb-invoice-row">
                       <div className="wb-line-info">
                         <span className="wb-line-title">{selectedBag.serviceType}</span>
-                        <span className="wb-line-sub">{weightCalcSubtitle}</span>
+                        <span className="wb-line-sub">{serviceLineSubtitle}</span>
                       </div>
                       <span className="wb-line-amt">₱{baseServiceCost.toFixed(2)}</span>
                     </div>
