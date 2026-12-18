@@ -141,21 +141,25 @@ export function ServicePricingTab(props) {
         if (item.id === id) {
           const updated = Object.assign({}, item);
           if (field === 'price') {
-            let num = parseFloat(value);
-            if (isNaN(num) || num < 0) {
-              num = 0;
+            // Allow clearing the input to '' while typing so backspace does not immediately force "0" back in
+            if (value === '') {
+              updated.price = '';
+              updated.ratePerKg = '';
+            } else {
+              const num = parseFloat(value);
+              if (!isNaN(num) && num >= 0) {
+                updated.price = value;
+                updated.ratePerKg = value;
+              }
             }
-            updated.price = num;
-            updated.ratePerKg = num;
           } else if (field === 'maxKg') {
             if (value === '') {
-              updated.maxKg = 0;
+              updated.maxKg = '';
             } else {
-              let kgNum = parseFloat(value);
-              if (isNaN(kgNum) || kgNum < 0) {
-                kgNum = 0;
+              const kgNum = parseFloat(value);
+              if (!isNaN(kgNum) && kgNum >= 0) {
+                updated.maxKg = value;
               }
-              updated.maxKg = Math.round(kgNum * 100) / 100;
             }
           } else {
             updated[field] = value;
@@ -368,14 +372,41 @@ export function ServicePricingTab(props) {
     setIsSaving(true);
     setStatusMessage('');
 
+    const normalizedServices = services.map(function (svc) {
+      let rawPrice = svc.price;
+      if (rawPrice === undefined) {
+        rawPrice = svc.ratePerKg;
+      }
+      let cleanPrice = parseFloat(rawPrice);
+      if (isNaN(cleanPrice) || cleanPrice < 0) {
+        cleanPrice = 0;
+      } else {
+        cleanPrice = Math.round(cleanPrice * 100) / 100;
+      }
+
+      let cleanMaxKg = parseFloat(svc.maxKg);
+      if (isNaN(cleanMaxKg) || cleanMaxKg < 0) {
+        cleanMaxKg = 0;
+      } else {
+        cleanMaxKg = Math.round(cleanMaxKg * 100) / 100;
+      }
+
+      return Object.assign({}, svc, {
+        price: cleanPrice,
+        ratePerKg: cleanPrice,
+        maxKg: cleanMaxKg,
+      });
+    });
+
     const payload = {
-      services: services,
+      services: normalizedServices,
       weightRules: weightRules,
       addons: addons,
     };
 
     try {
       await saveOperatorPricing(operatorId, payload);
+      setServices(normalizedServices);
       setStatusType('success');
       setStatusMessage('Service & Pricing settings saved.');
       if (onPricingSaved) {
@@ -613,15 +644,21 @@ export function ServicePricingTab(props) {
           {services.length > 0 && (
             <div className="sp-list">
               {services.map(function (svc) {
-                let svcPriceVal = 0;
-                if (svc.price !== undefined) {
-                  svcPriceVal = svc.price;
-                } else if (svc.ratePerKg !== undefined) {
-                  svcPriceVal = svc.ratePerKg;
+                let rawPriceVal = svc.price;
+                if (rawPriceVal === undefined) {
+                  rawPriceVal = svc.ratePerKg;
+                }
+                let svcPriceVal = '';
+                if (typeof rawPriceVal === 'string') {
+                  svcPriceVal = rawPriceVal;
+                } else if (rawPriceVal !== undefined && rawPriceVal !== null && Number(rawPriceVal) > 0) {
+                  svcPriceVal = String(rawPriceVal);
                 }
 
                 let svcMaxKgVal = '';
-                if (svc.maxKg !== undefined && Number(svc.maxKg) > 0) {
+                if (typeof svc.maxKg === 'string') {
+                  svcMaxKgVal = svc.maxKg;
+                } else if (svc.maxKg !== undefined && svc.maxKg !== null && Number(svc.maxKg) > 0) {
                   svcMaxKgVal = String(svc.maxKg);
                 }
 
@@ -652,6 +689,7 @@ export function ServicePricingTab(props) {
                           step="1"
                           min="0"
                           value={svcPriceVal}
+                          placeholder="0"
                           onChange={function (e) { handleServiceFieldChange(svc.id, 'price', e.target.value); }}
                           className="sp-num-input"
                           aria-label="Service price per load"
