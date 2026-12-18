@@ -8,6 +8,7 @@ import {
   CheckCircle2, 
   Flashlight, 
   ArrowRight, 
+  RotateCcw,
   Package, 
   MapPin, 
   KeyRound, 
@@ -47,6 +48,7 @@ export function DeliveryWorkflowModal(props) {
   const [scannedBagTag, setScannedBagTag] = useState('');
   const [isSubmittingDelivery, setIsSubmittingDelivery] = useState(false);
   const [openError, setOpenError] = useState('');
+  const [reopenMessage, setReopenMessage] = useState('');
   const [submitError, setSubmitError] = useState('');
   const [swipeResetKey, setSwipeResetKey] = useState(0);
 
@@ -58,6 +60,7 @@ export function DeliveryWorkflowModal(props) {
       setIsActuatingRelay(false);
       setFlashlightOn(false);
       setOpenError('');
+      setReopenMessage('');
       setSubmitError('');
       setIsSubmittingDelivery(false);
       setSwipeResetKey(function (prev) { return prev + 1; });
@@ -124,6 +127,33 @@ export function DeliveryWorkflowModal(props) {
     }
   }, [isOpen, order]);
 
+  // Auto-advance from Step 2 (unlock success) to Step 3 (swipe confirm) after 1.8 seconds.
+  // Returning clearTimeout() cancels the timer if the rider closes the modal or skips early.
+  useEffect(function () {
+    if (!isOpen || !compartmentUnlocked || currentStep !== 2) {
+      return;
+    }
+    const timer = setTimeout(function () {
+      setCurrentStep(3);
+    }, 1800);
+    return function () {
+      clearTimeout(timer);
+    };
+  }, [isOpen, compartmentUnlocked, currentStep]);
+
+  // Clear temporary "Re-open signal sent" notice after 3 seconds
+  useEffect(function () {
+    if (!reopenMessage) {
+      return;
+    }
+    const timer = setTimeout(function () {
+      setReopenMessage('');
+    }, 3000);
+    return function () {
+      clearTimeout(timer);
+    };
+  }, [reopenMessage]);
+
   if (!isOpen || !order) {
     return null;
   }
@@ -180,11 +210,12 @@ export function DeliveryWorkflowModal(props) {
   }
 
   // STEP 2 HANDLER: Pop Selected Available Locker Compartment via Kiosk SDK
-  async function handlePopLockerBox() {
+  async function handlePopLockerBox(isReopen) {
     if (isActuatingRelay || isLoadingBoxes || availableEmptyBoxes.length === 0 || !chosenBoxNumber) {
       return;
     }
     setOpenError('');
+    setReopenMessage('');
     setIsActuatingRelay(true);
 
     try {
@@ -193,6 +224,9 @@ export function DeliveryWorkflowModal(props) {
       }
       await requestRemoteOpenBox(targetStationId, chosenBoxNumber, order.id);
       setCompartmentUnlocked(true);
+      if (isReopen === true) {
+        setReopenMessage('Unlock signal re-sent to Box #' + chosenBoxNumber + '.');
+      }
     } catch (err) {
       setOpenError(err.message || 'Unable to send unlock command to locker.');
     } finally {
@@ -201,6 +235,8 @@ export function DeliveryWorkflowModal(props) {
   }
 
   function handleProceedToSwipe() {
+    setOpenError('');
+    setReopenMessage('');
     setCurrentStep(3);
   }
 
@@ -559,6 +595,25 @@ export function DeliveryWorkflowModal(props) {
         {/* STEP 2: CHOOSE ANY AVAILABLE EMPTY BOX & POP SOLENOID */}
         {currentStep === 2 && (
           <div className="delivery-step-content">
+            {compartmentUnlocked ? (
+              <div className="pw2-unlock-success" role="status" aria-live="polite">
+                <div className="pw2-unlock-success-icon">
+                  <CheckCircle2 size={32} color="#16a34a" strokeWidth={2.4} />
+                </div>
+                <h3 className="pw2-unlock-success-title">Box #{chosenBoxNumber} Unlocked</h3>
+                <p className="pw2-unlock-success-sub">
+                  Unlock signal sent to kiosk. Opening delivery confirmation...
+                </p>
+                <button
+                  type="button"
+                  onClick={handleProceedToSwipe}
+                  className="pw2-skip-link"
+                >
+                  Continue now
+                </button>
+              </div>
+            ) : (
+              <>
             <div className="delivery-instruction-card">
               <h4 className="instruction-heading">Choose Any Available Box</h4>
               <p className="instruction-sub">
@@ -603,7 +658,7 @@ export function DeliveryWorkflowModal(props) {
             </div>
 
             {/* Hero-Number Box Preview (No QR Scanner) */}
-            <div className={`pw2-hero-card ${compartmentUnlocked ? 'is-open' : ''}`}>
+            <div className="pw2-hero-card">
               <div className="pw2-box-tile">
                 <span className="pw2-box-tile-lbl">BOX</span>
                 <span className="pw2-box-tile-num">{chosenBoxNumber || '--'}</span>
@@ -626,29 +681,17 @@ export function DeliveryWorkflowModal(props) {
             )}
 
             <div className="delivery-step-actions">
-              {!compartmentUnlocked && (
-                <button
-                  type="button"
-                  onClick={handlePopLockerBox}
-                  disabled={isOpenLockerDisabled}
-                  className="delivery-action-btn scan-btn"
-                >
-                  <span>{openLockerBtnLabel}</span>
-                </button>
-              )}
-
-              {compartmentUnlocked && (
-                <div className="unlocked-banner-action">
-                  <button
-                    type="button"
-                    onClick={handleProceedToSwipe}
-                    className="delivery-action-btn next-btn"
-                  >
-                    <span>Continue to Confirm</span>
-                  </button>
-                </div>
-              )}
+              <button
+                type="button"
+                onClick={function () { handlePopLockerBox(false); }}
+                disabled={isOpenLockerDisabled}
+                className="delivery-action-btn scan-btn"
+              >
+                <span>{openLockerBtnLabel}</span>
+              </button>
             </div>
+              </>
+            )}
           </div>
         )}
 
@@ -709,6 +752,24 @@ export function DeliveryWorkflowModal(props) {
                 resetKey={swipeResetKey}
                 label={swipeBtnLabel}
               />
+            </div>
+
+            <div className="pw2-reopen-wrap">
+              <button
+                type="button"
+                onClick={function () { handlePopLockerBox(true); }}
+                disabled={isActuatingRelay || isSubmittingDelivery}
+                className="pw2-reopen-link"
+              >
+                <RotateCcw size={13} />
+                <span>{isActuatingRelay ? 'Re-sending unlock...' : "Didn't open? Re-open Box #" + chosenBoxNumber}</span>
+              </button>
+              {Boolean(reopenMessage) && (
+                <div className="pw2-reopen-ok" role="status">{reopenMessage}</div>
+              )}
+              {Boolean(openError) && (
+                <div className="pw-error-box" role="alert">{openError}</div>
+              )}
             </div>
           </div>
         )}

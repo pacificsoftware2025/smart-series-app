@@ -1284,3 +1284,92 @@
   font-weight: 800;
   cursor: pointer;
 }
+
+/* Auto-advancing inline unlock success state */
+.pw2-unlock-success {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.55rem;
+  padding: 1.75rem 1.25rem;
+  border-radius: 8px;
+  background-color: #f0fdf4;
+  border: 1px solid #86efac;
+}
+
+.pw2-unlock-success-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 999px;
+  background-color: #dcfce7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 0.15rem;
+}
+
+.pw2-unlock-success-title {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 900;
+  color: #14532d;
+}
+
+.pw2-unlock-success-sub {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #166534;
+}
+
+.pw2-skip-link {
+  margin-top: 0.35rem;
+  border: none;
+  background: transparent;
+  color: #15803d;
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0.2rem 0.5rem;
+}
+
+/* Fallback re-open link on the step after unlocking */
+.pw2-reopen-wrap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.55rem;
+}
+
+.pw2-reopen-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: none;
+  background: transparent;
+  color: #475569;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0.25rem 0.5rem;
+}
+
+.pw2-reopen-link:hover:not(:disabled) {
+  color: #ea580c;
+  text-decoration: underline;
+}
+
+.pw2-reopen-link:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.pw2-reopen-ok {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #15803d;
+}

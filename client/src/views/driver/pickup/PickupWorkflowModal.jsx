@@ -44,6 +44,7 @@ export function PickupWorkflowModal(props) {
   const [scannedBagTag, setScannedBagTag] = useState('');
   const [isActuatingRelay, setIsActuatingRelay] = useState(false);
   const [openError, setOpenError] = useState('');
+  const [reopenMessage, setReopenMessage] = useState('');
   const [inputMethod, setInputMethod] = useState('scan'); // 'scan' | 'manual'
   const [manualTagInput, setManualTagInput] = useState('');
   const [isSubmittingPickup, setIsSubmittingPickup] = useState(false);
@@ -57,6 +58,7 @@ export function PickupWorkflowModal(props) {
       setIsActuatingRelay(false);
       setFlashlightOn(false);
       setOpenError('');
+      setReopenMessage('');
       setSubmitError('');
       setIsSubmittingPickup(false);
       setSwipeResetKey(function (prev) { return prev + 1; });
@@ -74,6 +76,33 @@ export function PickupWorkflowModal(props) {
       setManualTagInput(initialTag);
     }
   }, [isOpen, order]);
+
+  // Auto-advance from Step 1 (unlock success) to Step 2 (tag bag) after 1.8 seconds.
+  // Like setTimeout() in Vanilla JS; returning clearTimeout() cancels it if the rider closes or skips early.
+  useEffect(function () {
+    if (!isOpen || !compartmentUnlocked || currentStep !== 1) {
+      return;
+    }
+    const timer = setTimeout(function () {
+      setCurrentStep(2);
+    }, 1800);
+    return function () {
+      clearTimeout(timer);
+    };
+  }, [isOpen, compartmentUnlocked, currentStep]);
+
+  // Clear temporary "Re-open signal sent" notice after 3 seconds
+  useEffect(function () {
+    if (!reopenMessage) {
+      return;
+    }
+    const timer = setTimeout(function () {
+      setReopenMessage('');
+    }, 3000);
+    return function () {
+      clearTimeout(timer);
+    };
+  }, [reopenMessage]);
 
   if (!isOpen || !order) {
     return null;
@@ -96,9 +125,10 @@ export function PickupWorkflowModal(props) {
   // ============================================================================
   // STEP 1 HANDLER: Send Remote Open Command to Locker SDK
   // ============================================================================
-  async function handleOpenLocker() {
+  async function handleOpenLocker(isReopen) {
     if (isActuatingRelay) return;
     setOpenError('');
+    setReopenMessage('');
     setIsActuatingRelay(true);
 
     try {
@@ -110,6 +140,9 @@ export function PickupWorkflowModal(props) {
       }
       await requestRemoteOpenBox(targetStationId, targetBox, order.id);
       setCompartmentUnlocked(true);
+      if (isReopen === true) {
+        setReopenMessage('Unlock signal re-sent to Box #' + targetBox + '.');
+      }
     } catch (err) {
       setOpenError(err.message || 'Unable to send unlock command to locker.');
     } finally {
@@ -118,6 +151,8 @@ export function PickupWorkflowModal(props) {
   }
 
   function handleProceedToBagScan() {
+    setOpenError('');
+    setReopenMessage('');
     setCurrentStep(2);
   }
 
@@ -278,53 +313,62 @@ export function PickupWorkflowModal(props) {
         {/* ------------------------------------------------------------- */}
         {currentStep === 1 && (
           <div className="pw2-content">
-            <div className={`pw2-hero-card ${compartmentUnlocked ? 'is-open' : ''}`}>
-              <div className="pw2-box-tile">
-                <span className="pw2-box-tile-lbl">BOX</span>
-                <span className="pw2-box-tile-num">{targetBox || '--'}</span>
-              </div>
+            {!compartmentUnlocked ? (
+              <>
+                <div className="pw2-hero-card">
+                  <div className="pw2-box-tile">
+                    <span className="pw2-box-tile-lbl">BOX</span>
+                    <span className="pw2-box-tile-num">{targetBox || '--'}</span>
+                  </div>
 
-              <div className="pw2-hero-info">
-                <h3 className="pw2-locker-name">{stationName}</h3>
-                <div className="pw2-info-line">Customer: <strong>{customerName}</strong></div>
-                <div className="pw2-info-line">Order: <strong>{order.id}</strong></div>
-                <div className={`pw2-state-label ${doorStateClass}`}>
-                  {doorStateLabel}
+                  <div className="pw2-hero-info">
+                    <h3 className="pw2-locker-name">{stationName}</h3>
+                    <div className="pw2-info-line">Customer: <strong>{customerName}</strong></div>
+                    <div className="pw2-info-line">Order: <strong>{order.id}</strong></div>
+                    <div className={`pw2-state-label ${doorStateClass}`}>
+                      {doorStateLabel}
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </div>
 
-            {Boolean(openError) && (
-              <div className="pw-error-box">
-                {openError}
-              </div>
-            )}
+                {Boolean(openError) && (
+                  <div className="pw-error-box">
+                    {openError}
+                  </div>
+                )}
 
-            <div className="pw2-footer">
-              {!compartmentUnlocked ? (
-                <>
+                <div className="pw2-footer">
                   <button type="button" onClick={onClose} className="pw2-btn-secondary">
                     Cancel
                   </button>
                   <button
                     type="button"
-                    onClick={handleOpenLocker}
+                    onClick={function () { handleOpenLocker(false); }}
                     disabled={isActuatingRelay}
                     className="pw2-btn-primary"
                   >
                     {isActuatingRelay ? 'Opening...' : 'Open Locker'}
                   </button>
-                </>
-              ) : (
+                </div>
+              </>
+            ) : (
+              <div className="pw2-unlock-success" role="status" aria-live="polite">
+                <div className="pw2-unlock-success-icon">
+                  <CheckCircle2 size={32} color="#16a34a" strokeWidth={2.4} />
+                </div>
+                <h3 className="pw2-unlock-success-title">Box #{targetBox} Unlocked</h3>
+                <p className="pw2-unlock-success-sub">
+                  Unlock signal sent to kiosk. Opening bag tagging...
+                </p>
                 <button
                   type="button"
                   onClick={handleProceedToBagScan}
-                  className="pw2-btn-success"
+                  className="pw2-skip-link"
                 >
-                  Continue to Tag Bag
+                  Continue now
                 </button>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -462,6 +506,24 @@ export function PickupWorkflowModal(props) {
                 <Barcode size={18} />
                 <span>{confirmBtnText}</span>
               </button>
+
+              <div className="pw2-reopen-wrap">
+                <button
+                  type="button"
+                  onClick={function () { handleOpenLocker(true); }}
+                  disabled={isActuatingRelay}
+                  className="pw2-reopen-link"
+                >
+                  <RotateCcw size={13} />
+                  <span>{isActuatingRelay ? 'Re-sending unlock...' : "Didn't open? Re-open Box #" + targetBox}</span>
+                </button>
+                {Boolean(reopenMessage) && (
+                  <div className="pw2-reopen-ok" role="status">{reopenMessage}</div>
+                )}
+                {Boolean(openError) && (
+                  <div className="pw-error-box" role="alert">{openError}</div>
+                )}
+              </div>
             </div>
           </div>
         )}
