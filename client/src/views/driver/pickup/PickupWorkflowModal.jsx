@@ -11,7 +11,6 @@ import {
   ArrowRight, 
   RotateCcw,
   Sparkles,
-  Package,
   MapPin,
   Clock,
   Keyboard,
@@ -377,13 +376,6 @@ export function PickupWorkflowModal(props) {
         {/* ------------------------------------------------------------- */}
         {currentStep === 2 && (
           <div className="pickup-step-content">
-            <div className="step-instruction-card">
-              <h4 className="instruction-heading">Scan Laundry Bag Barcode</h4>
-              <p className="instruction-sub">
-                Take the customer laundry from <strong>Box #{targetBox}</strong>, put it inside a Grab 'n Go van bag, and tag it using camera scan or manual entry.
-              </p>
-            </div>
-
             {/* Option Switcher: Choose Scan Barcode OR Manual Input */}
             <div className="bag-scan-option-pills">
               <button
@@ -479,8 +471,7 @@ export function PickupWorkflowModal(props) {
             {/* Scanned Tag Info Box */}
             <div className="bag-association-card">
               <div className="bag-card-header">
-                <Package size={16} color="#ea580c" />
-                <span>Van Tag Association</span>
+                <span>Bag Tag Assignment</span>
               </div>
               <div className="association-pair-row">
                 <div className="pair-node">
