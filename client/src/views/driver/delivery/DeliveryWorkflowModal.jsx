@@ -9,7 +9,6 @@ import {
   Flashlight, 
   ArrowRight, 
   RotateCcw,
-  Package, 
   MapPin, 
   KeyRound, 
   Box, 
@@ -461,13 +460,6 @@ export function DeliveryWorkflowModal(props) {
         {/* STEP 1: SCAN CLEAN LAUNDRY BAG BARCODE */}
         {currentStep === 1 && (
           <div className="delivery-step-content">
-            <div className="delivery-instruction-card">
-              <h4 className="instruction-heading">Scan Clean Bag Tag</h4>
-              <p className="instruction-sub">
-                Scan the barcode on clean laundry bag <strong>{displayBagTag}</strong> to verify the package before locker placement.
-              </p>
-            </div>
-
             <div className="bag-scan-option-pills">
               <button
                 type="button"
@@ -559,7 +551,6 @@ export function DeliveryWorkflowModal(props) {
 
             <div className="delivery-order-match-box">
               <div className="match-title-row">
-                <Package size={16} color="#0284c7" />
                 <span>Verified Package Match</span>
               </div>
               <div className="match-grid">
@@ -698,13 +689,6 @@ export function DeliveryWorkflowModal(props) {
         {/* STEP 3: SWIPE CONFIRM DELIVERY */}
         {currentStep === 3 && (
           <div className="delivery-step-content">
-            <div className="delivery-instruction-card">
-              <h4 className="instruction-heading">Confirm Delivery to Locker</h4>
-              <p className="instruction-sub">
-                Clean clothes secured inside <strong>Box #{chosenBoxNumber}</strong>. Door locked. Ready to notify customer.
-              </p>
-            </div>
-
             <div className="delivery-summary-manifest">
               <div className="manifest-row">
                 <span className="manifest-key">Customer</span>

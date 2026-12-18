@@ -217,9 +217,10 @@ export function InWashTab(props) {
             const bagTag = 'BAG-' + tagSuffix;
             const boxNum = String(order.dropoff_box_number || order.compartment_number || '01').padStart(2, '0');
 
-            let weightVal = 'Pending';
-            if (order.weight_kg) {
-              weightVal = parseFloat(order.weight_kg).toFixed(1) + ' kg';
+            let weightVal = '';
+            const parsedWeight = parseFloat(order.weight_kg);
+            if (!isNaN(parsedWeight) && parsedWeight > 0) {
+              weightVal = parsedWeight.toFixed(1) + ' kg';
             }
 
             let amountVal = '0.00';
@@ -269,6 +270,12 @@ export function InWashTab(props) {
                     <span className="iw-spec-key">Service</span>
                     <span className="iw-spec-val">{serviceTier}</span>
                   </div>
+                  {weightVal !== '' && (
+                    <div className="iw-spec-row">
+                      <span className="iw-spec-key">Weight</span>
+                      <span className="iw-spec-val">{weightVal}</span>
+                    </div>
+                  )}
                   <div className="iw-spec-row">
                     <span className="iw-spec-key">Water Temp</span>
                     <span className="iw-spec-val">{temperature}</span>
