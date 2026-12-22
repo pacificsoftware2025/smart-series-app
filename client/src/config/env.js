@@ -1,6 +1,6 @@
 const configuredApiUrl = import.meta.env.VITE_API_BASE_URL;
 
-let apiBaseUrl = 'https://smarklockerui-gtmsna2u.back4.app/api';
+let apiBaseUrl = 'https://smark-locker-ui-production.up.railway.app/api';
 if (configuredApiUrl && configuredApiUrl.trim() !== '') {
   apiBaseUrl = configuredApiUrl.trim().replace(/\/+$/, '');
 } else if (import.meta.env.DEV) {
