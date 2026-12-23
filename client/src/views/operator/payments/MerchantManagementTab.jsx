@@ -4,7 +4,6 @@ import {
   Plus,
   Edit3,
   Trash2,
-  Zap,
   CheckCircle2,
   AlertTriangle,
   Eye,
@@ -380,20 +379,8 @@ export function MerchantManagementTab({ onMerchantsChanged }) {
                         {testRes.connected ? 'Gateway Connection Verified' : 'Gateway Connection Failed'}
                         {testRes.code ? ` (Code ${testRes.code})` : ''}
                       </div>
-                      <div className="mm-test-banner-msg">{testRes.message}</div>
-                      {testRes.connected && (
-                        <div className="mm-test-banner-tags">
-                          <span className={testRes.hasQrphGcash ? 'mm-qrph-chip is-active' : 'mm-qrph-chip is-missing'}>
-                            {testRes.hasQrphGcash
-                              ? 'QRPH_GCASH Active'
-                              : 'QRPH_GCASH Not Found in payinList'}
-                          </span>
-                          {Array.isArray(testRes.payinProducts) && testRes.payinProducts.length > 0 && (
-                            <span className="mm-products-note">
-                              {testRes.payinProducts.length} payin product(s) available
-                            </span>
-                          )}
-                        </div>
+                      {!testRes.connected && Boolean(testRes.message) && (
+                        <div className="mm-test-banner-msg">{testRes.message}</div>
                       )}
                     </div>
                   </div>
@@ -406,7 +393,6 @@ export function MerchantManagementTab({ onMerchantsChanged }) {
                     disabled={isTesting}
                     onClick={() => handleTestConnection(m)}
                   >
-                    <Zap size={14} />
                     <span>{isTesting ? 'Testing...' : 'Test Connection'}</span>
                   </button>
 
