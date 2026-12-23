@@ -718,22 +718,6 @@ export function OperatorView() {
               <span className="sidebar-user-station">{operatorEmail}</span>
             )}
           </div>
-          <div className="sidebar-user-chevron">
-            <ChevronDown size={14} />
-          </div>
-        </div>
-
-        {/* Quick Search Field */}
-        <div className="sidebar-search-box">
-          <Search size={14} className="sidebar-search-icon" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={function (e) { setSearchQuery(e.target.value); }}
-            placeholder="Search orders, tags..."
-            className="sidebar-search-input"
-          />
-          <span className="sidebar-search-shortcut">/</span>
         </div>
 
         {/* Main Navigation Links */}
