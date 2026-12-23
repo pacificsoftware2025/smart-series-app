@@ -30,7 +30,7 @@ export function getStationEpaymentBadge(station) {
     };
   }
 
-  const merchantLabel = station.payment_merchant_name || 'V5Pay';
+  const merchantLabel = station.payment_merchant_name || 'Merchant Account';
   const modeLabel =
     String(station.payment_mode || 'sandbox').toLowerCase() === 'live'
       ? 'Live'
@@ -101,7 +101,7 @@ export function StationPaymentConfigModal({
       const list = await fetchOperatorMerchants();
       setMerchants(list);
     } catch (err) {
-      setConfigError(err.message || 'Unable to load your V5Pay merchant accounts.');
+      setConfigError(err.message || 'Unable to load your merchant accounts.');
     } finally {
       setIsLoadingMerchants(false);
     }
@@ -152,7 +152,7 @@ export function StationPaymentConfigModal({
     setConfigSuccess('');
 
     if (epaymentEnabled && !selectedAccountId) {
-      setConfigError('Select a bound V5Pay merchant account before enabling ePayment.');
+      setConfigError('Select a bound merchant account before enabling ePayment.');
       return;
     }
 
@@ -236,7 +236,7 @@ export function StationPaymentConfigModal({
               <div>
                 <div className="spc-toggle-title">Enable ePayment on this Locker</div>
                 <div className="spc-toggle-sub">
-                  When ON, customers will see a live V5Pay QRPH code during pickup checkout.
+                  When ON, customers will see a live QRPH code during pickup checkout.
                 </div>
               </div>
               <button
@@ -251,15 +251,15 @@ export function StationPaymentConfigModal({
             </div>
 
             <div className="spc-field">
-              <label className="spc-label">V5Pay Merchant Account</label>
+              <label className="spc-label">Merchant Account</label>
               {isLoadingMerchants && (
-                <div className="spc-loading-line">Loading your V5Pay merchant accounts...</div>
+                <div className="spc-loading-line">Loading your merchant accounts...</div>
               )}
 
               {!isLoadingMerchants && merchants.length === 0 && (
                 <div className="spc-no-merchant-box">
                   <p className="spc-no-merchant-text">
-                    No V5Pay merchant accounts are bound yet. Bind a merchant account first in Merchant Management.
+                    No merchant accounts are bound yet. Bind a merchant account first in Merchant Management.
                   </p>
                   {onNavigateToMerchants && (
                     <button
@@ -283,7 +283,7 @@ export function StationPaymentConfigModal({
                   onChange={(e) => setSelectedAccountId(e.target.value)}
                   className="spc-select"
                 >
-                  <option value="">-- Unlinked (No V5Pay Account) --</option>
+                  <option value="">-- Unlinked (No Merchant Account) --</option>
                   {merchants.map((m) => {
                     const modeText = String(m.mode || '').toLowerCase() === 'live' ? 'Live' : 'Sandbox';
                     const enabledText = m.isEnabled ? '' : ' • Disabled';
@@ -369,7 +369,7 @@ export function StationPaymentConfigModal({
 
             {!isLoadingLogs && logs.length === 0 && (
               <div className="spc-logs-empty">
-                No V5Pay payment events recorded for {station.id} yet.
+                No payment events recorded for {station.id} yet.
               </div>
             )}
 

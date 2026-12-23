@@ -53,7 +53,7 @@ export function MachinePaymentsTab({
         <div>
           <h2 className="mp-title">Machine Payment Configuration</h2>
           <p className="mp-subtitle">
-            Link each bound locker station to one of your V5Pay merchant accounts, toggle QRPH ePayments, and inspect payment gateway logs.
+            Link each bound locker station to one of your merchant accounts, toggle QRPH ePayments, and inspect payment gateway logs.
           </p>
         </div>
 
@@ -147,7 +147,7 @@ export function MachinePaymentsTab({
                     <span className="mp-detail-label">Bound Merchant</span>
                     <span className="mp-detail-val">
                       {st.payment_merchant_name
-                        ? `${st.payment_merchant_name} (${st.payment_merchant_no || 'V5Pay'})`
+                        ? `${st.payment_merchant_name} (${st.payment_merchant_no || 'Linked'})`
                         : 'Not Linked'}
                     </span>
                   </div>

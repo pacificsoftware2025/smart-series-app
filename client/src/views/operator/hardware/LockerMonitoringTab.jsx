@@ -846,7 +846,7 @@ export function LockerMonitoringTab({
                     }}
                   >
                     <strong>Unpaid Ready-to-Claim Order ({confirmOpenBox.orderAmount > 0 ? '₱' + confirmOpenBox.orderAmount.toFixed(2) : 'Unpaid'}):</strong>{' '}
-                    Plain Remote Open will <strong>not</strong> record payment, complete the order, or free the compartment record. If the customer paid outside V5Pay (e.g. direct GCash/Maya/Cash), use <strong>Manual Pay &amp; Unlock</strong> instead.
+                    Plain Remote Open will <strong>not</strong> record payment, complete the order, or free the compartment record. If the customer paid directly outside online QR (e.g. direct GCash/Maya/Cash), use <strong>Manual Pay &amp; Unlock</strong> instead.
                   </div>
                 )}
 

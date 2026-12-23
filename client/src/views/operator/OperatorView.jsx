@@ -1621,9 +1621,9 @@ export function OperatorView() {
                   Number(detailOrder.amount || 0) > 0 && (
                     <div className="order-manual-release-card">
                       <div className="order-manual-release-info">
-                        <span className="order-manual-release-lbl">V5PAY FALLBACK • MANUAL SETTLEMENT</span>
+                        <span className="order-manual-release-lbl">GATEWAY FALLBACK • MANUAL SETTLEMENT</span>
                         <span className="order-manual-release-desc">
-                          If V5Pay QR is down and the customer paid {detailAmount} directly via GCash, Maya, Bank Transfer, or Cash, record the reference number here to settle the order, free Box #{detailOrder.pickup_box_number || detailOrder.compartment_number || '—'}, and remotely unlock the door.
+                          If online QR payment is down and the customer paid {detailAmount} directly via GCash, Maya, Bank Transfer, or Cash, record the reference number here to settle the order, free Box #{detailOrder.pickup_box_number || detailOrder.compartment_number || '—'}, and remotely unlock the door.
                         </span>
                       </div>
                       <button
@@ -1893,8 +1893,8 @@ export function OperatorView() {
                       onChange={function (e) { setManualReleaseReason(e.target.value); }}
                       disabled={isSubmittingManualRelease}
                     >
-                      <option value="v5pay_down">V5Pay Gateway Down</option>
-                      <option value="v5pay_webhook_delay">V5Pay Webhook Delay</option>
+                      <option value="v5pay_down">Payment Gateway Down</option>
+                      <option value="v5pay_webhook_delay">Payment Webhook Delay</option>
                       <option value="cash_payment">Cash Payment on Site</option>
                       <option value="support_recovery">Support / Recovery Override</option>
                     </select>
