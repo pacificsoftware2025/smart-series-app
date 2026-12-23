@@ -235,9 +235,6 @@ export function StationPaymentConfigModal({
             <div className="spc-toggle-box">
               <div>
                 <div className="spc-toggle-title">Enable ePayment on this Locker</div>
-                <div className="spc-toggle-sub">
-                  When ON, customers will see a live QRPH code during pickup checkout.
-                </div>
               </div>
               <button
                 type="button"
@@ -283,7 +280,7 @@ export function StationPaymentConfigModal({
                   onChange={(e) => setSelectedAccountId(e.target.value)}
                   className="spc-select"
                 >
-                  <option value="">-- Unlinked (No Merchant Account) --</option>
+                  <option value="">-- Unlinked (No Account) --</option>
                   {merchants.map((m) => {
                     const modeText = String(m.mode || '').toLowerCase() === 'live' ? 'Live' : 'Sandbox';
                     const enabledText = m.isEnabled ? '' : ' • Disabled';

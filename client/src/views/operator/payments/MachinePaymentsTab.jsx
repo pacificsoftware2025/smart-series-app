@@ -52,9 +52,6 @@ export function MachinePaymentsTab({
       <div className="mp-header">
         <div>
           <h2 className="mp-title">Machine Payment Configuration</h2>
-          <p className="mp-subtitle">
-            Link each bound locker station to one of your merchant accounts, toggle QRPH ePayments, and inspect payment gateway logs.
-          </p>
         </div>
 
         <div className="mp-header-actions">
