@@ -22,7 +22,10 @@ export function LoginView() {
   const auth = useAuth();
   const loginOperatorWithApi = auth.loginOperatorWithApi;
   const loginRiderWithApi = auth.loginRiderWithApi;
-  const authNotice = auth.authNotice || '';
+  let authNotice = '';
+  if (typeof auth.authNotice === 'string') {
+    authNotice = auth.authNotice;
+  }
   const clearAuthNotice = auth.clearAuthNotice;
 
   // Active role selector: 'operator' | 'rider'

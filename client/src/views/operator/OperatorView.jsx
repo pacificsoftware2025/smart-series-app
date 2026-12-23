@@ -932,7 +932,7 @@ export function OperatorView() {
           </div>
           <button
             type="button"
-            onClick={logout}
+            onClick={function () { logout(); }}
             className="sidebar-logout-btn"
           >
             <LogOut size={15} />

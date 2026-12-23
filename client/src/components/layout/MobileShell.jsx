@@ -79,7 +79,7 @@ export function MobileShell(props) {
                   <span className="notification-dot"></span>
                 </button>
                 <button 
-                  onClick={logout}
+                  onClick={function () { logout(); }}
                   className="icon-button logout-btn"
                   title="Switch Role / Logout"
                 >

@@ -293,7 +293,7 @@ export function DriverView() {
               </button>
               <button 
                 type="button" 
-                onClick={logout}
+                onClick={function () { logout(); }}
                 className="driver-icon-btn logout-accent"
                 title="Exit Driver Portal / Switch Role"
               >

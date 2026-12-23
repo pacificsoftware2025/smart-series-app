@@ -47,15 +47,19 @@ export function AuthProvider(props) {
     setAuthNotice('');
   }
 
-  // Resets user state back to null (triggers App.jsx to show LoginView)
+  // Resets user state back to null (triggers App.jsx to show LoginView).
+  // Strictly validates typeof noticeMessage === 'string' so React onClick={logout}
+  // can never accidentally store a click Event object into authNotice and crash LoginView.
   function logout(noticeMessage = '') {
     logoutPortalSession();
     clearAllPortalSessions();
     clearPricingCaches();
     setUser(null);
     setActiveOrder(null);
-    if (noticeMessage) {
-      setAuthNotice(noticeMessage);
+    if (typeof noticeMessage === 'string' && noticeMessage.trim() !== '') {
+      setAuthNotice(noticeMessage.trim());
+    } else {
+      setAuthNotice('');
     }
   }
 
