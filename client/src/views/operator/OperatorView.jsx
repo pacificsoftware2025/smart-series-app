@@ -35,7 +35,12 @@ import { MachinePaymentsTab } from './payments/MachinePaymentsTab';
 import { PaymentRecordTab } from './payments/PaymentRecordTab';
 import { MediaAdsTab } from './media/MediaAdsTab';
 import { OperatorAnalyticsTab } from './analytics/OperatorAnalyticsTab';
-import { fetchOrdersWithMeta, fetchStationCompartments, fetchLockerStations } from '../../services/api';
+import {
+  fetchOrdersWithMeta,
+  fetchStationCompartments,
+  fetchLockerStations,
+  manualReleaseOrder,
+} from '../../services/api';
 import './OperatorView.css';
 
 // Helper to format ISO timestamp into readable string
@@ -202,6 +207,17 @@ export function OperatorView() {
   const [tableFilter, setTableFilter] = useState('all'); // 'all' | 'dropped_off' | 'in_transit' | 'in_wash' | 'ready_for_delivery' | 'ready_for_pickup' | 'completed'
   const [selectedOrderId, setSelectedOrderId] = useState(null);
 
+  // Manual Pay & Unlock fallback modal state (used when V5Pay is unavailable)
+  const [manualReleaseTarget, setManualReleaseTarget] = useState(null);
+  const [manualPaymentMethod, setManualPaymentMethod] = useState('gcash_manual');
+  const [manualReferenceNumber, setManualReferenceNumber] = useState('');
+  const [manualReleaseReason, setManualReleaseReason] = useState('v5pay_down');
+  const [manualReleaseNote, setManualReleaseNote] = useState('');
+  const [manualUnlockDoor, setManualUnlockDoor] = useState(true);
+  const [isSubmittingManualRelease, setIsSubmittingManualRelease] = useState(false);
+  const [manualReleaseError, setManualReleaseError] = useState('');
+  const [manualReleaseBanner, setManualReleaseBanner] = useState('');
+
   // Live state from API (stations resolved dynamically via locker_stations.operator_id)
   const [ordersList, setOrdersList] = useState([]);
   const [smsGatewayEnabled, setSmsGatewayEnabled] = useState(false);
@@ -278,6 +294,78 @@ export function OperatorView() {
       '. Pickup PIN: ' +
       order.claim_pin
     );
+  }
+
+  function openManualReleaseModal(orderObj) {
+    if (!orderObj) {
+      return;
+    }
+    setManualReleaseTarget(orderObj);
+    setManualPaymentMethod('gcash_manual');
+    setManualReferenceNumber('');
+    setManualReleaseReason('v5pay_down');
+    setManualReleaseNote('');
+    setManualUnlockDoor(true);
+    setManualReleaseError('');
+  }
+
+  function handleOpenManualReleaseByOrderId(orderIdToOpen) {
+    if (!orderIdToOpen) {
+      return;
+    }
+    const matched = ordersList.find(function (o) {
+      return o.id === orderIdToOpen;
+    });
+    if (matched) {
+      openManualReleaseModal(matched);
+    } else {
+      setActiveNav('dashboard');
+      setTableFilter('ready_for_pickup');
+      setSelectedOrderId(orderIdToOpen);
+    }
+  }
+
+  async function handleSubmitManualRelease(event) {
+    if (event && event.preventDefault) {
+      event.preventDefault();
+    }
+    if (!manualReleaseTarget || isSubmittingManualRelease) {
+      return;
+    }
+
+    const cleanRef = String(manualReferenceNumber || '').trim();
+    if (manualPaymentMethod !== 'cash' && cleanRef.length < 3) {
+      setManualReleaseError(
+        'Please enter the payment Reference / Receipt Number (at least 3 characters) for GCash, Maya, or Bank Transfer.'
+      );
+      return;
+    }
+
+    setIsSubmittingManualRelease(true);
+    setManualReleaseError('');
+
+    try {
+      const response = await manualReleaseOrder(manualReleaseTarget.id, {
+        paymentMethod: manualPaymentMethod,
+        referenceNumber: cleanRef,
+        reason: manualReleaseReason,
+        note: manualReleaseNote,
+        unlockDoor: manualUnlockDoor,
+      });
+
+      const successText =
+        (response && response.message) ||
+        ('Order ' + manualReleaseTarget.id + ' settled manually and completed.');
+      setManualReleaseBanner(successText);
+      setManualReleaseTarget(null);
+      await loadDashboardData();
+    } catch (err) {
+      setManualReleaseError(
+        (err && err.message) || 'Failed to settle order manually. Please try again.'
+      );
+    } finally {
+      setIsSubmittingManualRelease(false);
+    }
   }
 
   // Close custom station dropdown when clicking outside
@@ -1301,6 +1389,7 @@ export function OperatorView() {
               hasBoundStation={hasBoundStation}
               onRefreshStations={loadDashboardData}
               onNavigateToMerchants={function () { setActiveNav('merchants'); }}
+              onOpenManualReleaseOrder={handleOpenManualReleaseByOrderId}
             />
           );
         })()}
@@ -1453,6 +1542,39 @@ export function OperatorView() {
                   <span className="order-sheet-pay">{paymentText}</span>
                 </div>
 
+                {Boolean(manualReleaseBanner) && (
+                  <div className="manual-release-success-banner">
+                    <span>{manualReleaseBanner}</span>
+                    <button
+                      type="button"
+                      className="manual-release-banner-close"
+                      onClick={function () { setManualReleaseBanner(''); }}
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                )}
+
+                {detailOrder.status === 'ready_for_pickup' &&
+                  !detailOrder.is_paid &&
+                  Number(detailOrder.amount || 0) > 0 && (
+                    <div className="order-manual-release-card">
+                      <div className="order-manual-release-info">
+                        <span className="order-manual-release-lbl">V5PAY FALLBACK • MANUAL SETTLEMENT</span>
+                        <span className="order-manual-release-desc">
+                          If V5Pay QR is down and the customer paid {detailAmount} directly via GCash, Maya, Bank Transfer, or Cash, record the reference number here to settle the order, free Box #{detailOrder.pickup_box_number || detailOrder.compartment_number || '—'}, and remotely unlock the door.
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="order-manual-release-btn"
+                        onClick={function () { openManualReleaseModal(detailOrder); }}
+                      >
+                        Manual Pay &amp; Unlock
+                      </button>
+                    </div>
+                  )}
+
                 {(addonsList.length > 0 || detailOrder.special_instructions) && (
                   <div className="order-sheet-notes">
                     {addonsList.length > 0 && (
@@ -1567,12 +1689,203 @@ export function OperatorView() {
                 </span>
                 <button
                   type="button"
-                  onClick={function () { setSelectedOrderId(null); }}
+                  onClick={function () {
+                    setSelectedOrderId(null);
+                    setManualReleaseBanner('');
+                  }}
                   className="order-sheet-close-btn"
                 >
                   Close
                 </button>
               </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* --------------------------------------------------------------- */}
+      {/* MANUAL PAY & UNLOCK MODAL (OPERATOR FALLBACK FOR V5PAY OUTAGES) */}
+      {/* --------------------------------------------------------------- */}
+      {manualReleaseTarget && (function () {
+        const targetBox =
+          manualReleaseTarget.pickup_box_number ||
+          manualReleaseTarget.compartment_number ||
+          '—';
+        const targetAmountStr =
+          '₱' + Number(manualReleaseTarget.amount || 0).toFixed(2);
+        const refRequired = manualPaymentMethod !== 'cash';
+
+        let submitButtonLabel = 'Confirm Paid & Close Order';
+        if (isSubmittingManualRelease) {
+          submitButtonLabel = 'Settling Order...';
+        } else if (manualUnlockDoor) {
+          submitButtonLabel = 'Confirm Paid & Unlock Box #' + targetBox;
+        }
+
+        return (
+          <div
+            className="order-modal-backdrop manual-release-backdrop"
+            onClick={function () {
+              if (!isSubmittingManualRelease) {
+                setManualReleaseTarget(null);
+              }
+            }}
+          >
+            <div
+              className="order-modal-sheet manual-release-sheet"
+              onClick={function (e) { e.stopPropagation(); }}
+            >
+              <div className="order-sheet-header">
+                <div>
+                  <div className="order-sheet-id-row">
+                    <h3 className="order-sheet-id">Manual Pay &amp; Unlock</h3>
+                    <span className="manual-release-tag">REAL PAID AMOUNT</span>
+                  </div>
+                  <p className="order-sheet-customer">
+                    {manualReleaseTarget.id} • {manualReleaseTarget.customer_name || 'Customer'} • Box #{targetBox}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={function () {
+                    if (!isSubmittingManualRelease) {
+                      setManualReleaseTarget(null);
+                    }
+                  }}
+                  className="order-sheet-x"
+                  aria-label="Close manual payment modal"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <form onSubmit={handleSubmitManualRelease}>
+                <div className="order-sheet-body">
+                  <div className="manual-release-amount-bar">
+                    <div>
+                      <span className="manual-release-amount-lbl">EXACT AMOUNT TO RECORD</span>
+                      <span className="manual-release-amount-sub">
+                        Recorded under Manual Override in Payment Records &amp; Analytics
+                      </span>
+                    </div>
+                    <strong className="manual-release-amount-val">{targetAmountStr}</strong>
+                  </div>
+
+                  {Boolean(manualReleaseError) && (
+                    <div className="manual-release-error-box">
+                      {manualReleaseError}
+                    </div>
+                  )}
+
+                  <div className="manual-release-field">
+                    <label className="manual-release-label" htmlFor="manual-pay-method">
+                      Payment Method
+                    </label>
+                    <select
+                      id="manual-pay-method"
+                      className="manual-release-input"
+                      value={manualPaymentMethod}
+                      onChange={function (e) {
+                        setManualPaymentMethod(e.target.value);
+                        if (manualReleaseError) setManualReleaseError('');
+                      }}
+                      disabled={isSubmittingManualRelease}
+                    >
+                      <option value="gcash_manual">Direct GCash</option>
+                      <option value="maya_manual">Direct Maya</option>
+                      <option value="bank_manual">Bank Transfer</option>
+                      <option value="cash">Cash on Site</option>
+                    </select>
+                  </div>
+
+                  <div className="manual-release-field">
+                    <label className="manual-release-label" htmlFor="manual-pay-ref">
+                      Reference / Receipt Number {refRequired ? '(Required)' : '(Optional for Cash)'}
+                    </label>
+                    <input
+                      id="manual-pay-ref"
+                      type="text"
+                      className="manual-release-input"
+                      value={manualReferenceNumber}
+                      onChange={function (e) {
+                        setManualReferenceNumber(e.target.value);
+                        if (manualReleaseError) setManualReleaseError('');
+                      }}
+                      placeholder={
+                        refRequired
+                          ? 'e.g. GCASH-849201948 or Bank Ref #'
+                          : 'Leave blank to auto-generate CASH receipt ID'
+                      }
+                      maxLength={90}
+                      disabled={isSubmittingManualRelease}
+                    />
+                  </div>
+
+                  <div className="manual-release-field">
+                    <label className="manual-release-label" htmlFor="manual-pay-reason">
+                      Reason for Manual Release
+                    </label>
+                    <select
+                      id="manual-pay-reason"
+                      className="manual-release-input"
+                      value={manualReleaseReason}
+                      onChange={function (e) { setManualReleaseReason(e.target.value); }}
+                      disabled={isSubmittingManualRelease}
+                    >
+                      <option value="v5pay_down">V5Pay Gateway Down</option>
+                      <option value="v5pay_webhook_delay">V5Pay Webhook Delay</option>
+                      <option value="cash_payment">Cash Payment on Site</option>
+                      <option value="support_recovery">Support / Recovery Override</option>
+                    </select>
+                  </div>
+
+                  <div className="manual-release-field">
+                    <label className="manual-release-label" htmlFor="manual-pay-note">
+                      Audit Note (Optional)
+                    </label>
+                    <input
+                      id="manual-pay-note"
+                      type="text"
+                      className="manual-release-input"
+                      value={manualReleaseNote}
+                      onChange={function (e) { setManualReleaseNote(e.target.value); }}
+                      placeholder="e.g. Customer sent GCash screenshot via Viber"
+                      maxLength={240}
+                      disabled={isSubmittingManualRelease}
+                    />
+                  </div>
+
+                  <label className="manual-release-checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={manualUnlockDoor}
+                      onChange={function (e) { setManualUnlockDoor(e.target.checked); }}
+                      disabled={isSubmittingManualRelease}
+                    />
+                    <span>
+                      <strong>Remotely unlock Box #{targetBox} now</strong> (kiosk pops door open within ~3 seconds). Uncheck if the door was already opened earlier.
+                    </span>
+                  </label>
+                </div>
+
+                <div className="order-sheet-footer">
+                  <button
+                    type="button"
+                    className="order-sheet-close-btn"
+                    disabled={isSubmittingManualRelease}
+                    onClick={function () { setManualReleaseTarget(null); }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="order-manual-release-btn"
+                    disabled={isSubmittingManualRelease}
+                  >
+                    {submitButtonLabel}
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
         );

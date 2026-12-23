@@ -49,6 +49,7 @@ export function LockerMonitoringTab({
   isAllStations = false,
   onRefreshStations = null,
   onNavigateToMerchants = null,
+  onOpenManualReleaseOrder = null,
 }) {
   const [lockersList, setLockersList] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -127,6 +128,9 @@ export function LockerMonitoringTab({
             size: capitalizeSize(c.size),
             status: c.status || 'available',
             orderId: c.current_order_id || null,
+            orderStatus: c.order_status || null,
+            orderIsPaid: Boolean(c.order_is_paid),
+            orderAmount: c.order_amount ? Number(c.order_amount) : 0,
             customerName: c.customer_name || null,
             customerPhone: c.customer_phone || null,
             droppedTime: formattedDropped,
@@ -824,6 +828,28 @@ export function LockerMonitoringTab({
                 <strong>{confirmOpenBox.stationId || stationId}</strong> currently contains customer items
                 {confirmOpenBox.orderId ? ` (Order ${confirmOpenBox.orderId})` : ''}.
               </p>
+
+              {confirmOpenBox.orderStatus === 'ready_for_pickup' &&
+                !confirmOpenBox.orderIsPaid &&
+                confirmOpenBox.orderId && (
+                  <div
+                    style={{
+                      margin: '0 0 12px 0',
+                      padding: '10px 12px',
+                      backgroundColor: '#fff7ed',
+                      border: '1px solid #fdba74',
+                      borderLeft: '3px solid #ea580c',
+                      borderRadius: '5px',
+                      color: '#7c2d12',
+                      fontSize: '13px',
+                      lineHeight: 1.5,
+                    }}
+                  >
+                    <strong>Unpaid Ready-to-Claim Order ({confirmOpenBox.orderAmount > 0 ? '₱' + confirmOpenBox.orderAmount.toFixed(2) : 'Unpaid'}):</strong>{' '}
+                    Plain Remote Open will <strong>not</strong> record payment, complete the order, or free the compartment record. If the customer paid outside V5Pay (e.g. direct GCash/Maya/Cash), use <strong>Manual Pay &amp; Unlock</strong> instead.
+                  </div>
+                )}
+
               <p style={{ margin: 0, color: '#b45309', fontSize: '13px', lineHeight: 1.5 }}>
                 Solenoid doors stay unlatched once popped open remotely. Only proceed if authorized staff or the customer is physically present at the locker.
               </p>
@@ -836,13 +862,40 @@ export function LockerMonitoringTab({
               >
                 Cancel
               </button>
+              {confirmOpenBox.orderStatus === 'ready_for_pickup' &&
+                !confirmOpenBox.orderIsPaid &&
+                confirmOpenBox.orderId &&
+                typeof onOpenManualReleaseOrder === 'function' && (
+                  <button
+                    type="button"
+                    onClick={function () {
+                      const targetOrderId = confirmOpenBox.orderId;
+                      setConfirmOpenBox(null);
+                      setSelectedBox(null);
+                      onOpenManualReleaseOrder(targetOrderId);
+                    }}
+                    className="lm-btn-primary"
+                  >
+                    Manual Pay &amp; Unlock
+                  </button>
+                )}
               <button
                 type="button"
                 onClick={function () { executeRemoteUnlock(confirmOpenBox); }}
                 disabled={actuatingBox !== null}
-                className="lm-btn-primary"
+                className={
+                  confirmOpenBox.orderStatus === 'ready_for_pickup' &&
+                  !confirmOpenBox.orderIsPaid &&
+                  confirmOpenBox.orderId
+                    ? 'lm-card-btn is-orange-outline'
+                    : 'lm-btn-primary'
+                }
               >
-                Confirm Open #{confirmOpenBox.boxNumber}
+                {confirmOpenBox.orderStatus === 'ready_for_pickup' &&
+                !confirmOpenBox.orderIsPaid &&
+                confirmOpenBox.orderId
+                  ? 'Maintenance Open Only'
+                  : 'Confirm Open #' + confirmOpenBox.boxNumber}
               </button>
             </div>
           </div>

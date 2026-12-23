@@ -1436,3 +1436,197 @@
 .order-sheet-close-btn:hover {
   border-color: #0f172a;
 }
+
+/* Manual Pay & Unlock Fallback Card & Modal */
+.order-manual-release-card {
+  margin-top: 0.75rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid #fed7aa;
+  border-left: 3px solid #ea580c;
+  border-radius: 5px;
+  background-color: #fff7ed;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.order-manual-release-info {
+  flex: 1;
+  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.order-manual-release-lbl {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: #c2410c;
+}
+
+.order-manual-release-desc {
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: #7c2d12;
+}
+
+.order-manual-release-btn {
+  padding: 0.55rem 1.05rem;
+  background-color: #ea580c;
+  color: #ffffff;
+  border: 1px solid #c2410c;
+  border-radius: 5px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.order-manual-release-btn:hover:not(:disabled) {
+  background-color: #c2410c;
+}
+
+.order-manual-release-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.manual-release-success-banner {
+  margin-top: 0.75rem;
+  padding: 0.65rem 0.9rem;
+  background-color: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  border-radius: 5px;
+  color: #065f46;
+  font-size: 0.8rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.manual-release-banner-close {
+  background: transparent;
+  border: 1px solid #6ee7b7;
+  color: #065f46;
+  border-radius: 4px;
+  padding: 0.2rem 0.55rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.manual-release-backdrop {
+  z-index: 1200;
+}
+
+.manual-release-sheet {
+  max-width: 520px;
+}
+
+.manual-release-tag {
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: #c2410c;
+  background-color: #ffedd5;
+  border: 1px solid #fdba74;
+  border-radius: 4px;
+  padding: 0.15rem 0.45rem;
+}
+
+.manual-release-amount-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 0.9rem;
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 5px;
+  margin-bottom: 0.9rem;
+}
+
+.manual-release-amount-lbl {
+  display: block;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: #64748b;
+}
+
+.manual-release-amount-sub {
+  display: block;
+  font-size: 0.74rem;
+  color: #475569;
+  margin-top: 0.15rem;
+}
+
+.manual-release-amount-val {
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: #ea580c;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.manual-release-error-box {
+  margin-bottom: 0.85rem;
+  padding: 0.65rem 0.85rem;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 5px;
+  color: #991b1b;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.manual-release-field {
+  margin-bottom: 0.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.manual-release-label {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #334155;
+}
+
+.manual-release-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 5px;
+  font-size: 0.84rem;
+  color: #0f172a;
+  background-color: #ffffff;
+}
+
+.manual-release-input:focus {
+  outline: none;
+  border-color: #ea580c;
+}
+
+.manual-release-checkbox-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  padding: 0.65rem 0.75rem;
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 5px;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: #334155;
+  cursor: pointer;
+}
+
+.manual-release-checkbox-row input {
+  margin-top: 0.2rem;
+}

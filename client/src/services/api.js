@@ -1538,3 +1538,26 @@ export async function fetchOperatorAnalyticsOverview({
   return payload.data;
 }
 
+/**
+ * Operator-only Manual Payment & Remote Release fallback when V5Pay is unavailable.
+ * Route: POST /api/orders/:id/manual-release
+ */
+export async function manualReleaseOrder(
+  orderId,
+  { paymentMethod, referenceNumber, reason, note = '', unlockDoor = true }
+) {
+  const cleanId = encodeURIComponent(String(orderId || '').trim());
+  const res = await apiFetch(`${BASE_URL}/orders/${cleanId}/manual-release`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      paymentMethod: String(paymentMethod || '').trim(),
+      referenceNumber: String(referenceNumber || '').trim(),
+      reason: String(reason || '').trim(),
+      note: String(note || '').trim(),
+      unlockDoor: unlockDoor !== false,
+    }),
+  });
+  return await parsePaymentApiJson(res, 'Failed to complete manual payment release.');
+}
+

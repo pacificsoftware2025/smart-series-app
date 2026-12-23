@@ -59,10 +59,24 @@ function getStatusBadgeMeta(status) {
 }
 
 function formatModeLabel(mode) {
-  if (String(mode || '').toLowerCase() === 'live') {
+  const lower = String(mode || '').toLowerCase();
+  if (lower === 'live') {
     return 'Live';
   }
+  if (lower === 'manual') {
+    return 'Manual Override';
+  }
   return 'Sandbox';
+}
+
+function formatPaymentMethodLabel(method) {
+  const lower = String(method || '').toLowerCase();
+  if (lower === 'gcash_manual') return 'Direct GCash';
+  if (lower === 'maya_manual') return 'Direct Maya';
+  if (lower === 'bank_manual') return 'Bank Transfer';
+  if (lower === 'cash') return 'Cash';
+  if (lower === 'qrph') return 'QRPH';
+  return (method || 'QRPH').toUpperCase();
 }
 
 function escapeCsvCell(raw) {
@@ -558,7 +572,7 @@ export function PaymentRecordTab({ stations = [] }) {
                 <div className="pr-detail-cell">
                   <span className="pr-detail-lbl">PAYMENT METHOD &amp; MODE</span>
                   <span className="pr-detail-val">
-                    {(selectedRecord.paymentMethod || 'qrph').toUpperCase()} • {formatModeLabel(selectedRecord.mode)}
+                    {formatPaymentMethodLabel(selectedRecord.paymentMethod)} • {formatModeLabel(selectedRecord.mode)}
                   </span>
                 </div>
                 <div className="pr-detail-cell">
@@ -594,6 +608,12 @@ export function PaymentRecordTab({ stations = [] }) {
                   <span className="pr-detail-lbl">EXPIRES AT</span>
                   <span className="pr-detail-val">{formatDateTime(selectedRecord.expiresAt)}</span>
                 </div>
+                {Boolean(selectedRecord.summary) && (
+                  <div className="pr-detail-cell pr-detail-full">
+                    <span className="pr-detail-lbl">AUDIT SUMMARY / NOTE</span>
+                    <span className="pr-detail-val">{selectedRecord.summary}</span>
+                  </div>
+                )}
               </div>
             </div>
 
