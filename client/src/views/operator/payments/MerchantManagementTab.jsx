@@ -430,9 +430,6 @@ export function MerchantManagementTab({ onMerchantsChanged }) {
                 <h3 className="mm-modal-title">
                   {editingAccount ? 'Edit Merchant Account' : 'Configure Payment Platform'}
                 </h3>
-                <p className="mm-modal-sub">
-                  Bind your merchant credentials cleanly. Secrets are AES-256-GCM encrypted on the server.
-                </p>
               </div>
               <button type="button" className="mm-modal-x" onClick={closeModal} aria-label="Close modal">
                 <X size={16} />
@@ -555,7 +552,6 @@ export function MerchantManagementTab({ onMerchantsChanged }) {
                   <option value="HMAC-SHA256">HMAC-SHA256 (Recommended)</option>
                   <option value="MD5">MD5 (Legacy)</option>
                 </select>
-                <span className="mm-helper">Must match V5Pay Merchant Portal → Application → Secret Config</span>
               </div>
 
               <div className="mm-modal-footer">
