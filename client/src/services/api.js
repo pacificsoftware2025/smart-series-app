@@ -1576,3 +1576,38 @@ export async function manualReleaseOrder(
   return await parsePaymentApiJson(res, 'Failed to complete manual payment release.');
 }
 
+/**
+ * Updates editable Operator Settings (shop name, email, mobile phone, hotline, support hours, address).
+ * Route: PATCH /api/auth/me
+ */
+export async function updateCurrentOperatorSettings({
+  name,
+  email,
+  phone,
+  hotlineNumber,
+  supportHours,
+  businessAddress,
+}) {
+  const res = await apiFetch(`${BASE_URL}/auth/me`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: String(name || '').trim(),
+      email: String(email || '').trim(),
+      phone: String(phone || '').trim(),
+      hotlineNumber: String(hotlineNumber || '').trim(),
+      supportHours: String(supportHours || '').trim(),
+      businessAddress: String(businessAddress || '').trim(),
+    }),
+  });
+  const data = await parsePaymentApiJson(res, 'Failed to save operator settings.');
+  if (data && data.operator) {
+    const existingToken = getStoredRoleToken('operator');
+    if (existingToken) {
+      const storedInLocal = Boolean(window.localStorage.getItem('smart_locker_operator_token'));
+      savePortalSession('operator', existingToken, data.operator, storedInLocal);
+    }
+  }
+  return data;
+}
+

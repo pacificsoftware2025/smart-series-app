@@ -104,6 +104,26 @@ export function AuthProvider(props) {
       statusToUse = operator.status;
     }
 
+    let hotlineToUse = '';
+    if (operator && operator.hotlineNumber) {
+      hotlineToUse = operator.hotlineNumber;
+    }
+
+    let supportHoursToUse = '';
+    if (operator && operator.supportHours) {
+      supportHoursToUse = operator.supportHours;
+    }
+
+    let addressToUse = '';
+    if (operator && operator.businessAddress) {
+      addressToUse = operator.businessAddress;
+    }
+
+    let validUntilToUse = null;
+    if (operator && operator.validUntil) {
+      validUntilToUse = operator.validUntil;
+    }
+
     setUser({
       id: operatorId,
       operatorId: operatorId,
@@ -112,11 +132,23 @@ export function AuthProvider(props) {
       username: usernameToUse,
       email: emailToUse,
       phone: phoneToUse,
+      hotlineNumber: hotlineToUse,
+      supportHours: supportHoursToUse,
+      businessAddress: addressToUse,
+      validUntil: validUntilToUse,
       role: ROLES.OPERATOR,
       status: statusToUse,
       token: token,
       location: 'Central Laundry Facility',
     });
+  }
+
+  function syncOperatorProfile(updatedOperator) {
+    if (!updatedOperator) {
+      return;
+    }
+    const activeToken = (user && user.token) || getStoredRoleToken('operator') || '';
+    applyOperatorSessionState(updatedOperator, activeToken);
   }
 
   // Logs in via real Operator API (POST /api/auth/login)
@@ -432,6 +464,7 @@ export function AuthProvider(props) {
     registerRiderWithApi: registerRiderWithApi,
     loginOperatorWithApi: loginOperatorWithApi,
     registerOperatorWithApi: registerOperatorWithApi,
+    syncOperatorProfile: syncOperatorProfile,
     updateOrderStatus: updateOrderStatus,
     logout: logout,
     createOrder: createOrder,

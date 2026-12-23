@@ -23,7 +23,8 @@ import {
   CreditCard,
   Copy,
   Film,
-  BarChart3
+  BarChart3,
+  Settings
 } from 'lucide-react';
 import { WashingBillingTab } from './intake/WashingBillingTab';
 import { InWashTab } from './inwash/InWashTab';
@@ -36,6 +37,7 @@ import { PaymentRecordTab } from './payments/PaymentRecordTab';
 import { MediaAdsTab } from './media/MediaAdsTab';
 import { OperatorAnalyticsTab } from './analytics/OperatorAnalyticsTab';
 import { LockerAnalyticsTab } from './analytics/LockerAnalyticsTab';
+import { OperatorSettingsTab } from './settings/OperatorSettingsTab';
 import {
   fetchOrdersWithMeta,
   fetchStationCompartments,
@@ -922,6 +924,15 @@ export function OperatorView() {
             <span>Media &amp; Ads</span>
           </button>
 
+          <button
+            type="button"
+            onClick={function () { setActiveNav('operator_settings'); }}
+            className={activeNav === 'operator_settings' ? 'sidebar-nav-item active' : 'sidebar-nav-item'}
+          >
+            <Settings size={16} />
+            <span>Operator Settings</span>
+          </button>
+
         </nav>
 
         {/* Bottom Pinned Footer: Help & Exit */}
@@ -953,7 +964,8 @@ export function OperatorView() {
           activeNav !== 'merchants' &&
           activeNav !== 'machine_payments' &&
           activeNav !== 'payment_records' &&
-          activeNav !== 'locker_analytics' && (
+          activeNav !== 'locker_analytics' &&
+          activeNav !== 'operator_settings' && (
           <header className="canvas-header-row">
             <div className="canvas-header-left">
               {activeNav !== 'pricing' && (
@@ -1482,6 +1494,14 @@ export function OperatorView() {
         {/* VIEW 12: LOCKER ANALYTICS (TOP SALES & REVENUE PER LOCKER MACHINE) */}
         {activeNav === 'locker_analytics' && (
           <LockerAnalyticsTab />
+        )}
+
+        {/* VIEW 13: OPERATOR SETTINGS (INFO, KIOSK HOTLINES, EMAIL NOTIFICATIONS PREVIEW) */}
+        {activeNav === 'operator_settings' && (
+          <OperatorSettingsTab
+            stations={fleetStations}
+            smsGatewayEnabled={smsGatewayEnabled}
+          />
         )}
 
       </main>
