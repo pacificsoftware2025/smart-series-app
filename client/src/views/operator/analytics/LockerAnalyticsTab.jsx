@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { RefreshCw, Download, Search, ArrowUpRight } from 'lucide-react';
+import { RefreshCw, Download, Search } from 'lucide-react';
 import { fetchOperatorLockerAnalytics } from '../../../services/api';
 import './LockerAnalyticsTab.css';
 
@@ -63,9 +63,7 @@ const RANGE_OPTIONS = [
 // Displays top-selling locker machines and per-locker revenue across time periods.
 // Props work like function arguments passed from OperatorView.
 // ==============================================================================
-export function LockerAnalyticsTab(props) {
-  const onOpenLockerSales = props.onOpenLockerSales || null;
-
+export function LockerAnalyticsTab() {
   // useState stores UI state like local JavaScript variables, automatically re-rendering
   // the page whenever a setter (e.g. setData, setRange) is called.
   const [range, setRange] = useState('30d');
@@ -175,11 +173,8 @@ export function LockerAnalyticsTab(props) {
       'Status',
       'Period',
       'PeriodRevenuePHP',
-      'V5PayRevenuePHP',
+      'OnlineRevenuePHP',
       'ManualRevenuePHP',
-      'RevenueSharePct',
-      'PaidTransactions',
-      'TotalOrders',
       'AvgOrderPHP',
       'TodayRevenuePHP',
       'ThisMonthRevenuePHP',
@@ -199,9 +194,6 @@ export function LockerAnalyticsTab(props) {
           escapeCsvCell(Number(row.revenue || 0).toFixed(2)),
           escapeCsvCell(Number(row.v5payRevenue || 0).toFixed(2)),
           escapeCsvCell(Number(row.manualRevenue || 0).toFixed(2)),
-          escapeCsvCell(Number(row.revenueSharePct || 0).toFixed(1) + '%'),
-          escapeCsvCell(row.paidTransactions),
-          escapeCsvCell(row.orderVolume),
           escapeCsvCell(Number(row.avgOrderValue || 0).toFixed(2)),
           escapeCsvCell(Number(row.todayRevenue || 0).toFixed(2)),
           escapeCsvCell(Number(row.monthRevenue || 0).toFixed(2)),
@@ -313,95 +305,43 @@ export function LockerAnalyticsTab(props) {
 
       {data && (
         <div className="la-stack">
-          {/* TIER 1: 3 Fleet Summary KPI Cards */}
-          <section className="la-kpi-grid">
-            <div className="la-kpi-card">
+          {/* TIER 1: Top Performing Locker Summary Card */}
+          <section className="la-top-banner-card">
+            <div className="la-top-banner-left">
               <div className="la-card-top">
                 <span className="la-eyebrow">TOP PERFORMING LOCKER</span>
                 <span className="la-tag-orange">{activePeriodLabel}</span>
               </div>
               {topLocker ? (
-                <div>
+                <div className="la-top-identity">
                   <div className="la-top-name">{topLocker.stationName}</div>
                   <div className="la-top-sub">{topLocker.stationId}</div>
-                  <div className="la-hero-val is-orange">
-                    {formatCurrencyPhp(topLocker.revenue)}
-                  </div>
                 </div>
               ) : (
-                <div className="la-hero-val">—</div>
+                <div className="la-top-name">—</div>
               )}
-              <div className="la-footer-trio">
-                <div className="la-footer-col">
-                  <span className="la-f-lbl">Share</span>
-                  <strong className="la-f-val">
-                    {topLocker ? topLocker.revenueSharePct + '%' : '0%'}
-                  </strong>
-                </div>
-                <div className="la-footer-col">
-                  <span className="la-f-lbl">Paid</span>
-                  <strong className="la-f-val is-emerald">
-                    {topLocker ? topLocker.paidTransactions : 0}
-                  </strong>
-                </div>
-                <div className="la-footer-col">
-                  <span className="la-f-lbl">Orders</span>
-                  <strong className="la-f-val">
-                    {topLocker ? topLocker.orderVolume : 0}
-                  </strong>
-                </div>
-              </div>
             </div>
 
-            <div className="la-kpi-card">
-              <div className="la-card-top">
-                <span className="la-eyebrow">TOTAL FLEET REVENUE</span>
-                <span className="la-tag-muted">{activePeriodLabel}</span>
-              </div>
-              <div className="la-hero-val">
-                {formatCurrencyPhp(summary.totalRevenue)}
-              </div>
-              <div className="la-footer-trio">
-                <div className="la-footer-col">
-                  <span className="la-f-lbl">V5Pay</span>
-                  <strong className="la-f-val is-emerald">
-                    {formatCurrencyPhp(summary.v5payRevenue)}
-                  </strong>
-                </div>
-                <div className="la-footer-col">
-                  <span className="la-f-lbl">Manual</span>
-                  <strong className="la-f-val">
-                    {formatCurrencyPhp(summary.manualRevenue)}
-                  </strong>
-                </div>
-                <div className="la-footer-col">
-                  <span className="la-f-lbl">Paid Txns</span>
-                  <strong className="la-f-val">{summary.totalPaidTransactions}</strong>
+            <div className="la-top-banner-metrics">
+              <div className="la-top-metric-block">
+                <span className="la-f-lbl">Revenue</span>
+                <div className="la-hero-val is-orange">
+                  {topLocker ? formatCurrencyPhp(topLocker.revenue) : '₱0.00'}
                 </div>
               </div>
-            </div>
-
-            <div className="la-kpi-card">
-              <div className="la-card-top">
-                <span className="la-eyebrow">AVG REVENUE / LOCKER</span>
-                <span className="la-tag-muted">{summary.totalLockers} Machines</span>
+              <div className="la-top-metric-divider" />
+              <div className="la-top-metric-block">
+                <span className="la-f-lbl">Paid</span>
+                <strong className="la-top-metric-val is-emerald">
+                  {topLocker ? topLocker.paidTransactions : 0}
+                </strong>
               </div>
-              <div className="la-hero-val">
-                {formatCurrencyPhp(summary.averageRevenuePerLocker)}
-              </div>
-              <div className="la-footer-trio">
-                <div className="la-footer-col">
-                  <span className="la-f-lbl">With Sales</span>
-                  <strong className="la-f-val is-emerald">{summary.activeLockersWithSales}</strong>
-                </div>
-                <div className="la-footer-col">
-                  <span className="la-f-lbl">Orders</span>
-                  <strong className="la-f-val">{summary.totalOrders}</strong>
-                </div>
-                <div className="la-footer-col">
-                  <span className="la-f-lbl">Completed</span>
-                  <strong className="la-f-val">{summary.completedOrders}</strong>
-                </div>
+              <div className="la-top-metric-divider" />
+              <div className="la-top-metric-block">
+                <span className="la-f-lbl">Orders</span>
+                <strong className="la-top-metric-val">
+                  {topLocker ? topLocker.orderVolume : 0}
+                </strong>
               </div>
             </div>
           </section>
@@ -409,12 +349,7 @@ export function LockerAnalyticsTab(props) {
           {/* TIER 2: Top Sales per Locker Machine (Horizontal Ranked Bar Chart) */}
           <section className="la-panel-card">
             <div className="la-panel-head">
-              <div>
-                <h3 className="la-panel-title">Top Sales by Locker Machine</h3>
-                <p className="la-panel-sub">
-                  Ranked by paid revenue during <strong>{activePeriodLabel}</strong> across all {lockers.length} bound locker{lockers.length === 1 ? '' : 's'}
-                </p>
-              </div>
+              <h3 className="la-panel-title">Top Sales by Locker Machine</h3>
             </div>
 
             {lockers.length === 0 ? (
@@ -468,7 +403,6 @@ export function LockerAnalyticsTab(props) {
 
                       <div className="la-rank-amount-col">
                         <strong className="la-rank-amount">{formatCurrencyPhp(item.revenue)}</strong>
-                        <span className="la-rank-share">{item.revenueSharePct}% of fleet</span>
                       </div>
                     </div>
                   );
@@ -480,12 +414,7 @@ export function LockerAnalyticsTab(props) {
           {/* TIER 3: Detailed Revenue Table of Every Locker Machine */}
           <section className="la-panel-card">
             <div className="la-panel-head">
-              <div>
-                <h3 className="la-panel-title">Revenue Breakdown — Every Locker</h3>
-                <p className="la-panel-sub">
-                  Compare period sales, today&apos;s earnings, monthly totals, and live door occupancy per machine
-                </p>
-              </div>
+              <h3 className="la-panel-title">Revenue Breakdown — Every Locker</h3>
 
               <div className="la-table-tools">
                 <div className="la-search-wrap">
@@ -506,7 +435,6 @@ export function LockerAnalyticsTab(props) {
                   aria-label="Sort lockers by"
                 >
                   <option value="revenue">Sort: Period Revenue</option>
-                  <option value="orders">Sort: Order Volume</option>
                   <option value="avg">Sort: Avg Ticket</option>
                   <option value="today">Sort: Today Revenue</option>
                   <option value="month">Sort: This Month</option>
@@ -527,13 +455,10 @@ export function LockerAnalyticsTab(props) {
                       <th>Locker Machine</th>
                       <th>Status</th>
                       <th className="la-right">{activePeriodLabel} Revenue</th>
-                      <th className="la-right">Share</th>
-                      <th className="la-right">Paid / Orders</th>
                       <th className="la-right">Avg Ticket</th>
                       <th className="la-right">Today</th>
                       <th className="la-right">This Month</th>
                       <th className="la-right">Doors Used</th>
-                      {onOpenLockerSales && <th className="la-right">Trend</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -561,10 +486,6 @@ export function LockerAnalyticsTab(props) {
                           <td className="la-right la-bold la-orange">
                             {formatCurrencyPhp(row.revenue)}
                           </td>
-                          <td className="la-right la-mono">{row.revenueSharePct}%</td>
-                          <td className="la-right la-mono">
-                            {row.paidTransactions} / {row.orderVolume}
-                          </td>
                           <td className="la-right la-mono">
                             {formatCurrencyPhp(row.avgOrderValue)}
                           </td>
@@ -577,18 +498,6 @@ export function LockerAnalyticsTab(props) {
                           <td className="la-right la-mono">
                             {row.occupiedCompartments} / {row.totalCompartments}
                           </td>
-                          {onOpenLockerSales && (
-                            <td className="la-right">
-                              <button
-                                type="button"
-                                className="la-view-btn"
-                                onClick={function () { onOpenLockerSales(row.stationId); }}
-                              >
-                                <span>Sales</span>
-                                <ArrowUpRight size={13} />
-                              </button>
-                            </td>
-                          )}
                         </tr>
                       );
                     })}

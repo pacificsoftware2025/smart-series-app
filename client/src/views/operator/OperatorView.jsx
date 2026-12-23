@@ -1497,15 +1497,7 @@ export function OperatorView() {
 
         {/* VIEW 12: LOCKER ANALYTICS (TOP SALES & REVENUE PER LOCKER MACHINE) */}
         {activeNav === 'locker_analytics' && (
-          <LockerAnalyticsTab
-            onOpenLockerSales={function (targetStationId) {
-              if (targetStationId) {
-                setActiveStationId(targetStationId);
-              }
-              setIsAnalyticsMenuOpen(true);
-              setActiveNav('analytics');
-            }}
-          />
+          <LockerAnalyticsTab />
         )}
 
       </main>
