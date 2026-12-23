@@ -58,6 +58,296 @@ const RANGE_OPTIONS = [
   { key: 'all', label: 'All Time' },
 ];
 
+// Computes clean integer Y-axis ticks (0, step, 2*step, 3*step, 4*step) for order counts
+function computeOrderAxisScale(maxValue) {
+  const rawMax = Number(maxValue) || 0;
+  if (rawMax <= 0) {
+    return { max: 4, ticks: [0, 1, 2, 3, 4] };
+  }
+
+  const targetStep = rawMax / 4;
+  const magnitude = Math.pow(10, Math.floor(Math.log10(targetStep)));
+  const normalized = targetStep / magnitude;
+
+  let niceNormalized = 10;
+  if (normalized <= 1) {
+    niceNormalized = 1;
+  } else if (normalized <= 2) {
+    niceNormalized = 2;
+  } else if (normalized <= 2.5) {
+    niceNormalized = 2.5;
+  } else if (normalized <= 5) {
+    niceNormalized = 5;
+  }
+
+  let step = Math.ceil(niceNormalized * magnitude);
+  if (step < 1) {
+    step = 1;
+  }
+  const niceMax = step * 4;
+  return {
+    max: niceMax,
+    ticks: [0, step, step * 2, step * 3, niceMax],
+  };
+}
+
+function truncateLabel(text, maxChars) {
+  const clean = String(text || '').trim();
+  if (clean.length <= maxChars) {
+    return clean;
+  }
+  return clean.slice(0, maxChars - 1) + '…';
+}
+
+// ==============================================================================
+// SUB-COMPONENT: LockerOrdersRankingChart
+// Vertical bar chart ranking each bound locker machine by total orders.
+// ==============================================================================
+function LockerOrdersRankingChart(props) {
+  const lockers = Array.isArray(props.lockers) ? props.lockers : [];
+  const periodLabel = props.periodLabel || 'Last 30 Days';
+  const [hoveredIdx, setHoveredIdx] = useState(null);
+
+  // Rank lockers strictly by order count (ties broken by paid count, then revenue)
+  const rankedByOrders = lockers.slice().sort(function (a, b) {
+    return (
+      (Number(b.orderVolume) - Number(a.orderVolume)) ||
+      (Number(b.paidTransactions) - Number(a.paidTransactions)) ||
+      (Number(b.revenue) - Number(a.revenue))
+    );
+  });
+
+  let maxOrders = 0;
+  let totalPeriodOrders = 0;
+  for (let i = 0; i < rankedByOrders.length; i += 1) {
+    const count = Number(rankedByOrders[i].orderVolume) || 0;
+    totalPeriodOrders += count;
+    if (count > maxOrders) {
+      maxOrders = count;
+    }
+  }
+
+  const width = 900;
+  const height = 250;
+  const padLeft = 48;
+  const padRight = 24;
+  const padTop = 36;
+  const padBottom = 46;
+  const chartW = width - padLeft - padRight;
+  const chartH = height - padTop - padBottom;
+  const baselineY = padTop + chartH;
+
+  const scale = computeOrderAxisScale(maxOrders);
+  const slotCount = Math.max(1, rankedByOrders.length);
+  const slotW = chartW / slotCount;
+  const barW = Math.max(24, Math.min(68, slotW * 0.45));
+
+  const bars = rankedByOrders.map(function (item, idx) {
+    const orderCount = Number(item.orderVolume) || 0;
+    const paidCount = Number(item.paidTransactions) || 0;
+    const revAmount = Number(item.revenue) || 0;
+    const centerX = padLeft + slotW * idx + slotW / 2;
+
+    let ratioH = 0;
+    if (scale.max > 0) {
+      ratioH = Math.min(1, Math.max(0, orderCount / scale.max));
+    }
+    let barH = 0;
+    if (orderCount > 0) {
+      barH = Math.max(6, ratioH * chartH);
+    }
+
+    return {
+      idx: idx,
+      orderRank: idx + 1,
+      stationId: item.stationId,
+      stationName: item.stationName || item.stationId,
+      orderVolume: orderCount,
+      paidTransactions: paidCount,
+      revenue: revAmount,
+      centerX: centerX,
+      barX: centerX - barW / 2,
+      barY: baselineY - barH,
+      barH: barH,
+    };
+  });
+
+  let activeBar = null;
+  if (hoveredIdx !== null && bars[hoveredIdx]) {
+    activeBar = bars[hoveredIdx];
+  }
+
+  let tooltipLeftPct = 50;
+  if (activeBar) {
+    tooltipLeftPct = (activeBar.centerX / width) * 100;
+    if (tooltipLeftPct < 14) tooltipLeftPct = 14;
+    if (tooltipLeftPct > 86) tooltipLeftPct = 86;
+  }
+
+  let maxLabelChars = 16;
+  if (bars.length > 8) {
+    maxLabelChars = 10;
+  } else if (bars.length > 5) {
+    maxLabelChars = 13;
+  }
+
+  return (
+    <section className="la-panel-card">
+      <div className="la-panel-head">
+        <div>
+          <h3 className="la-panel-title">Locker Orders Ranking</h3>
+          <p className="la-panel-sub">
+            Total orders ({periodLabel}): <strong>{totalPeriodOrders}</strong>
+          </p>
+        </div>
+        <span className="la-tag-orange">{periodLabel}</span>
+      </div>
+
+      {bars.length === 0 ? (
+        <div className="la-empty-state">
+          No bound locker machines assigned to this operator yet.
+        </div>
+      ) : (
+        <div
+          className="la-chart-wrap"
+          onMouseLeave={function () { setHoveredIdx(null); }}
+        >
+          <svg
+            viewBox={'0 0 ' + width + ' ' + height}
+            className="la-chart-svg"
+            role="img"
+            aria-label="Locker ranking by orders"
+          >
+            {/* Horizontal grid lines & Y-axis order ticks */}
+            {scale.ticks.map(function (tickVal, idx) {
+              const ratio = scale.max > 0 ? tickVal / scale.max : 0;
+              const yPos = baselineY - ratio * chartH;
+              const lineStroke = idx === 0 ? '#cbd5e1' : '#f1f5f9';
+              return (
+                <g key={idx}>
+                  <line
+                    x1={padLeft}
+                    y1={yPos}
+                    x2={width - padRight}
+                    y2={yPos}
+                    stroke={lineStroke}
+                    strokeWidth="1"
+                  />
+                  <text
+                    x={padLeft - 10}
+                    y={yPos + 4}
+                    textAnchor="end"
+                    className="la-axis-text"
+                  >
+                    {tickVal}
+                  </text>
+                </g>
+              );
+            })}
+
+            {/* Ranked locker bars */}
+            {bars.map(function (bar) {
+              const isHovered = hoveredIdx === bar.idx;
+              let fillColor = '#0f172a';
+              if (bar.orderRank === 1 || isHovered) {
+                fillColor = '#ea580c';
+              }
+
+              let countY = baselineY - 10;
+              if (bar.barH > 0) {
+                countY = bar.barY - 8;
+              }
+
+              return (
+                <g key={bar.stationId}>
+                  {/* Exact order count label above bar */}
+                  <text
+                    x={bar.centerX}
+                    y={countY}
+                    textAnchor="middle"
+                    className={
+                      bar.orderRank === 1 || isHovered
+                        ? 'la-bar-count is-highlight'
+                        : 'la-bar-count'
+                    }
+                  >
+                    {bar.orderVolume}
+                  </text>
+
+                  {/* Bar rect (or subtle baseline indicator if 0 orders) */}
+                  {bar.barH > 0 && (
+                    <rect
+                      x={bar.barX}
+                      y={bar.barY}
+                      width={barW}
+                      height={bar.barH}
+                      rx="5"
+                      fill={fillColor}
+                    />
+                  )}
+                  {bar.barH === 0 && (
+                    <rect
+                      x={bar.barX}
+                      y={baselineY - 3}
+                      width={barW}
+                      height={3}
+                      rx="1.5"
+                      fill={isHovered ? '#ea580c' : '#cbd5e1'}
+                    />
+                  )}
+
+                  {/* X-axis Locker Name + Rank */}
+                  <text
+                    x={bar.centerX}
+                    y={baselineY + 18}
+                    textAnchor="middle"
+                    className="la-axis-locker-name"
+                  >
+                    {'#' + bar.orderRank + ' ' + truncateLabel(bar.stationName, maxLabelChars)}
+                  </text>
+                  <text
+                    x={bar.centerX}
+                    y={baselineY + 33}
+                    textAnchor="middle"
+                    className="la-axis-locker-id"
+                  >
+                    {bar.stationId}
+                  </text>
+
+                  {/* Invisible full-column hover target */}
+                  <rect
+                    x={padLeft + slotW * bar.idx}
+                    y={padTop}
+                    width={slotW}
+                    height={chartH + 36}
+                    fill="transparent"
+                    style={{ cursor: 'pointer' }}
+                    onMouseEnter={function () { setHoveredIdx(bar.idx); }}
+                  />
+                </g>
+              );
+            })}
+          </svg>
+
+          {activeBar && (
+            <div className="la-tooltip" style={{ left: tooltipLeftPct + '%' }}>
+              <span className="la-tooltip-title">
+                #{activeBar.orderRank} {activeBar.stationName}
+              </span>
+              <strong className="la-tooltip-val">
+                {activeBar.orderVolume} order{activeBar.orderVolume === 1 ? '' : 's'}
+              </strong>
+              <span className="la-tooltip-sub">
+                {activeBar.paidTransactions} paid • {formatCurrencyPhp(activeBar.revenue)}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
 // ==============================================================================
 // REACT COMPONENT: LockerAnalyticsTab
 // Displays top-selling locker machines and per-locker revenue across time periods.
@@ -124,15 +414,6 @@ export function LockerAnalyticsTab() {
   const availableMonths = (data && Array.isArray(data.availableMonths)) ? data.availableMonths : [];
 
   const activePeriodLabel = getRangeLabel(range, selectedMonth || (data && data.selectedMonth));
-
-  // Highest single-machine revenue in the current period (used to scale the horizontal bars)
-  let topBarMax = 0;
-  for (let i = 0; i < lockers.length; i += 1) {
-    const rev = Number(lockers[i].revenue) || 0;
-    if (rev > topBarMax) {
-      topBarMax = rev;
-    }
-  }
 
   // Filter & sort table rows cleanly without mutating the original ranked array
   const cleanSearch = String(searchQuery || '').trim().toLowerCase();
@@ -305,7 +586,13 @@ export function LockerAnalyticsTab() {
 
       {data && (
         <div className="la-stack">
-          {/* TIER 1: Top Performing Locker Summary Card */}
+          {/* TIER 1: Locker Orders Ranking Analytics Chart */}
+          <LockerOrdersRankingChart
+            lockers={lockers}
+            periodLabel={activePeriodLabel}
+          />
+
+          {/* TIER 2: Top Performing Locker Summary Card */}
           <section className="la-top-banner-card">
             <div className="la-top-banner-left">
               <div className="la-card-top">
@@ -344,71 +631,6 @@ export function LockerAnalyticsTab() {
                 </strong>
               </div>
             </div>
-          </section>
-
-          {/* TIER 2: Top Sales per Locker Machine (Horizontal Ranked Bar Chart) */}
-          <section className="la-panel-card">
-            <div className="la-panel-head">
-              <h3 className="la-panel-title">Top Sales by Locker Machine</h3>
-            </div>
-
-            {lockers.length === 0 ? (
-              <div className="la-empty-state">
-                No bound locker machines assigned to this operator yet.
-              </div>
-            ) : (
-              <div className="la-rank-list">
-                {lockers.map(function (item) {
-                  let barWidthPct = 0;
-                  if (topBarMax > 0 && item.revenue > 0) {
-                    barWidthPct = Math.max(4, Math.round((item.revenue / topBarMax) * 100));
-                  }
-
-                  let statusDotCls = 'la-status-dot is-offline';
-                  if (item.status === 'online') {
-                    statusDotCls = 'la-status-dot is-online';
-                  } else if (item.status === 'maintenance') {
-                    statusDotCls = 'la-status-dot is-maint';
-                  }
-
-                  let rankBadgeCls = 'la-rank-badge';
-                  if (item.rank === 1 && item.revenue > 0) {
-                    rankBadgeCls = 'la-rank-badge is-first';
-                  }
-
-                  return (
-                    <div key={item.stationId} className="la-rank-row">
-                      <div className="la-rank-meta">
-                        <span className={rankBadgeCls}>#{item.rank}</span>
-                        <div className="la-rank-identity">
-                          <div className="la-rank-name-row">
-                            <span className={statusDotCls} />
-                            <strong className="la-rank-name">{item.stationName}</strong>
-                            <span className="la-rank-id">{item.stationId}</span>
-                          </div>
-                          <span className="la-rank-stats">
-                            {item.paidTransactions} paid • {item.orderVolume} order{item.orderVolume === 1 ? '' : 's'} • Avg {formatCurrencyPhp(item.avgOrderValue)}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="la-rank-bar-col">
-                        <div className="la-rank-bar-track">
-                          <div
-                            className={item.rank === 1 ? 'la-rank-bar-fill is-top' : 'la-rank-bar-fill'}
-                            style={{ width: barWidthPct + '%' }}
-                          />
-                        </div>
-                      </div>
-
-                      <div className="la-rank-amount-col">
-                        <strong className="la-rank-amount">{formatCurrencyPhp(item.revenue)}</strong>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
           </section>
 
           {/* TIER 3: Detailed Revenue Table of Every Locker Machine */}
