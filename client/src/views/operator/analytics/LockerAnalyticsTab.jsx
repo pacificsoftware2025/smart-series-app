@@ -657,7 +657,7 @@ export function LockerAnalyticsTab() {
                   aria-label="Sort lockers by"
                 >
                   <option value="revenue">Sort: Period Revenue</option>
-                  <option value="avg">Sort: Avg Ticket</option>
+                  <option value="avg">Sort: Average Order</option>
                   <option value="today">Sort: Today Revenue</option>
                   <option value="month">Sort: This Month</option>
                 </select>
@@ -677,7 +677,7 @@ export function LockerAnalyticsTab() {
                       <th>Locker Machine</th>
                       <th>Status</th>
                       <th className="la-right">{activePeriodLabel} Revenue</th>
-                      <th className="la-right">Avg Ticket</th>
+                      <th className="la-right">Average Order</th>
                       <th className="la-right">Today</th>
                       <th className="la-right">This Month</th>
                       <th className="la-right">Doors Used</th>
