@@ -674,7 +674,7 @@ export function OperatorAnalyticsTab(props) {
     <div className="oa-page">
       <header className="oa-header-row">
         <div>
-          <h2 className="oa-page-title">Analytics Overview</h2>
+          <h2 className="oa-page-title">Sales Analytics</h2>
           <p className="oa-page-subtitle">{scopeSubtitle}</p>
         </div>
 

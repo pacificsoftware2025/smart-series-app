@@ -35,6 +35,7 @@ import { MachinePaymentsTab } from './payments/MachinePaymentsTab';
 import { PaymentRecordTab } from './payments/PaymentRecordTab';
 import { MediaAdsTab } from './media/MediaAdsTab';
 import { OperatorAnalyticsTab } from './analytics/OperatorAnalyticsTab';
+import { LockerAnalyticsTab } from './analytics/LockerAnalyticsTab';
 import {
   fetchOrdersWithMeta,
   fetchStationCompartments,
@@ -189,11 +190,15 @@ export function OperatorView() {
   const logout = auth.logout;
   const updateOrderStatus = auth.updateOrderStatus;
 
-  // Active view & collapsible Merchant Management dropdown state
+  // Active view & collapsible sidebar dropdown states
   const [activeNav, setActiveNav] = useState('dashboard');
+  const [isAnalyticsMenuOpen, setIsAnalyticsMenuOpen] = useState(false);
   const [isMerchantMenuOpen, setIsMerchantMenuOpen] = useState(false);
 
   useEffect(function () {
+    if (activeNav === 'analytics' || activeNav === 'locker_analytics') {
+      setIsAnalyticsMenuOpen(true);
+    }
     if (
       activeNav === 'merchants' ||
       activeNav === 'machine_payments' ||
@@ -743,14 +748,64 @@ export function OperatorView() {
             <span>Dashboard</span>
           </button>
 
-          <button
-            type="button"
-            onClick={function () { setActiveNav('analytics'); }}
-            className={getNavLinkClass('analytics')}
-          >
-            <BarChart3 size={16} />
-            <span>Analytics</span>
-          </button>
+          {/* Collapsible Analytics Dropdown Group */}
+          <div className="sidebar-nav-group">
+            {(function () {
+              const isAnalyticsGroupActive =
+                activeNav === 'analytics' || activeNav === 'locker_analytics';
+              let analyticsBtnClass = 'sidebar-nav-item';
+              if (isAnalyticsGroupActive) {
+                analyticsBtnClass = 'sidebar-nav-item is-group-active';
+              }
+              return (
+                <button
+                  type="button"
+                  aria-expanded={isAnalyticsMenuOpen}
+                  onClick={function () { setIsAnalyticsMenuOpen(!isAnalyticsMenuOpen); }}
+                  className={analyticsBtnClass}
+                >
+                  <BarChart3 size={16} />
+                  <span>Analytics</span>
+                  <span
+                    className={
+                      isAnalyticsMenuOpen
+                        ? 'sidebar-nav-chevron is-open'
+                        : 'sidebar-nav-chevron'
+                    }
+                  >
+                    <ChevronDown size={14} />
+                  </span>
+                </button>
+              );
+            })()}
+
+            {isAnalyticsMenuOpen && (
+              <div className="sidebar-nav-sublist">
+                <button
+                  type="button"
+                  onClick={function () { setActiveNav('analytics'); }}
+                  className={
+                    activeNav === 'analytics'
+                      ? 'sidebar-subnav-item active'
+                      : 'sidebar-subnav-item'
+                  }
+                >
+                  <span>Sales Analytics</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={function () { setActiveNav('locker_analytics'); }}
+                  className={
+                    activeNav === 'locker_analytics'
+                      ? 'sidebar-subnav-item active'
+                      : 'sidebar-subnav-item'
+                  }
+                >
+                  <span>Locker Analytics</span>
+                </button>
+              </div>
+            )}
+          </div>
 
           <button
             type="button"
@@ -913,7 +968,8 @@ export function OperatorView() {
           activeNav !== 'media' &&
           activeNav !== 'merchants' &&
           activeNav !== 'machine_payments' &&
-          activeNav !== 'payment_records' && (
+          activeNav !== 'payment_records' &&
+          activeNav !== 'locker_analytics' && (
           <header className="canvas-header-row">
             <div className="canvas-header-left">
               {activeNav !== 'pricing' && (
@@ -1431,11 +1487,24 @@ export function OperatorView() {
           <MediaAdsTab stations={fleetStations} />
         )}
 
-        {/* VIEW 11: OPERATOR ANALYTICS OVERVIEW (SYNCED WITH HEADER STATION SELECTOR) */}
+        {/* VIEW 11: SALES ANALYTICS (EXISTING 3-TIER OVERVIEW, SYNCED WITH HEADER STATION SELECTOR) */}
         {activeNav === 'analytics' && (
           <OperatorAnalyticsTab
             stationId={activeStationId || 'ALL'}
             stations={fleetStations}
+          />
+        )}
+
+        {/* VIEW 12: LOCKER ANALYTICS (TOP SALES & REVENUE PER LOCKER MACHINE) */}
+        {activeNav === 'locker_analytics' && (
+          <LockerAnalyticsTab
+            onOpenLockerSales={function (targetStationId) {
+              if (targetStationId) {
+                setActiveStationId(targetStationId);
+              }
+              setIsAnalyticsMenuOpen(true);
+              setActiveNav('analytics');
+            }}
           />
         )}
 

@@ -1539,6 +1539,21 @@ export async function fetchOperatorAnalyticsOverview({
 }
 
 /**
+ * Fetches per-locker revenue ranking & performance metrics across Today, 7d, 30d, 90d, All Time, or Month.
+ * Route: GET /api/orders/analytics/lockers
+ */
+export async function fetchOperatorLockerAnalytics({ range = '30d', month = '' } = {}) {
+  const params = new URLSearchParams();
+  params.set('range', String(range || '30d').trim());
+  if (month && String(range || '').trim() === 'month') {
+    params.set('month', String(month).trim());
+  }
+  const res = await apiFetch(`${BASE_URL}/orders/analytics/lockers?${params.toString()}`);
+  const payload = await parsePaymentApiJson(res, 'Failed to load locker analytics.');
+  return payload.data;
+}
+
+/**
  * Operator-only Manual Payment & Remote Release fallback when V5Pay is unavailable.
  * Route: POST /api/orders/:id/manual-release
  */
