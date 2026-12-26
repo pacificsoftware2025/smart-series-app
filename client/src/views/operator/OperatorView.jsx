@@ -667,9 +667,11 @@ export function OperatorView() {
       const q = searchQuery.toLowerCase();
       const matchId = order.id ? order.id.toLowerCase().indexOf(q) !== -1 : false;
       const matchCust = order.customer_name ? order.customer_name.toLowerCase().indexOf(q) !== -1 : false;
+      const matchStationName = order.station_name ? order.station_name.toLowerCase().indexOf(q) !== -1 : false;
+      const matchStationId = order.station_id ? order.station_id.toLowerCase().indexOf(q) !== -1 : false;
       const boxStr = String(order.pickup_box_number || order.dropoff_box_number || order.compartment_number || '');
       const matchBox = boxStr.indexOf(q) !== -1;
-      if (!matchId && !matchCust && !matchBox) {
+      if (!matchId && !matchCust && !matchStationName && !matchStationId && !matchBox) {
         return false;
       }
     }
@@ -1316,7 +1318,7 @@ export function OperatorView() {
                       <tr>
                         <th>Order ID</th>
                         <th>Customer</th>
-                        <th>Locker / Station</th>
+                        <th>Locker Station</th>
                         <th>Service Package</th>
                         <th>Date / Time</th>
                         <th>Weight</th>
@@ -1328,6 +1330,19 @@ export function OperatorView() {
                     <tbody>
                       {filteredOrders.map(function (order) {
                         const boxNum = order.pickup_box_number || order.dropoff_box_number || order.compartment_number || '—';
+                        let lockerName = order.station_name || '';
+                        if (!lockerName && order.station_id && Array.isArray(fleetStations)) {
+                          const matchedStation = fleetStations.find(function (st) {
+                            return st && String(st.id || '').toUpperCase() === String(order.station_id || '').toUpperCase();
+                          });
+                          if (matchedStation && matchedStation.name) {
+                            lockerName = matchedStation.name;
+                          }
+                        }
+                        if (!lockerName) {
+                          lockerName = order.station_id || '—';
+                        }
+                        const lockerStationText = lockerName + ' (Box #' + boxNum + ')';
                         let weightDisplay = 'Pending';
                         if (order.weight_kg) {
                           weightDisplay = order.weight_kg + ' kg';
@@ -1341,7 +1356,7 @@ export function OperatorView() {
                           <tr key={order.id}>
                             <td className="cell-order-code">{order.id}</td>
                             <td className="cell-customer-name">{order.customer_name || '—'}</td>
-                            <td className="cell-station">Box #{boxNum} ({order.station_id || '—'})</td>
+                            <td className="cell-station">{lockerStationText}</td>
                             <td className="cell-service">{order.service_tier || '—'}</td>
                             <td className="cell-date">{formatOrderDate(order.created_at)}</td>
                             <td className="cell-weight">{weightDisplay}</td>
