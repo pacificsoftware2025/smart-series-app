@@ -184,11 +184,13 @@ function LockerOrdersRankingChart(props) {
     if (tooltipLeftPct > 86) tooltipLeftPct = 86;
   }
 
-  let maxLabelChars = 16;
+  let maxLabelChars = 28;
   if (bars.length > 8) {
-    maxLabelChars = 10;
+    maxLabelChars = 11;
   } else if (bars.length > 5) {
-    maxLabelChars = 13;
+    maxLabelChars = 15;
+  } else if (bars.length > 3) {
+    maxLabelChars = 20;
   }
 
   return (
@@ -200,7 +202,6 @@ function LockerOrdersRankingChart(props) {
             Total orders ({periodLabel}): <strong>{totalPeriodOrders}</strong>
           </p>
         </div>
-        <span className="la-tag-orange">{periodLabel}</span>
       </div>
 
       {bars.length === 0 ? (
@@ -456,7 +457,6 @@ export function LockerAnalyticsTab() {
       'PeriodRevenuePHP',
       'OnlineRevenuePHP',
       'ManualRevenuePHP',
-      'AvgOrderPHP',
       'TodayRevenuePHP',
       'ThisMonthRevenuePHP',
       'OccupiedDoors',
@@ -475,7 +475,6 @@ export function LockerAnalyticsTab() {
           escapeCsvCell(Number(row.revenue || 0).toFixed(2)),
           escapeCsvCell(Number(row.v5payRevenue || 0).toFixed(2)),
           escapeCsvCell(Number(row.manualRevenue || 0).toFixed(2)),
-          escapeCsvCell(Number(row.avgOrderValue || 0).toFixed(2)),
           escapeCsvCell(Number(row.todayRevenue || 0).toFixed(2)),
           escapeCsvCell(Number(row.monthRevenue || 0).toFixed(2)),
           escapeCsvCell(row.occupiedCompartments),
@@ -597,7 +596,6 @@ export function LockerAnalyticsTab() {
             <div className="la-top-banner-left">
               <div className="la-card-top">
                 <span className="la-eyebrow">TOP PERFORMING LOCKER</span>
-                <span className="la-tag-orange">{activePeriodLabel}</span>
               </div>
               {topLocker ? (
                 <div className="la-top-identity">
@@ -657,7 +655,6 @@ export function LockerAnalyticsTab() {
                   aria-label="Sort lockers by"
                 >
                   <option value="revenue">Sort: Period Revenue</option>
-                  <option value="avg">Sort: Average Order</option>
                   <option value="today">Sort: Today Revenue</option>
                   <option value="month">Sort: This Month</option>
                 </select>
@@ -677,7 +674,6 @@ export function LockerAnalyticsTab() {
                       <th>Locker Machine</th>
                       <th>Status</th>
                       <th className="la-right">{activePeriodLabel} Revenue</th>
-                      <th className="la-right">Average Order</th>
                       <th className="la-right">Today</th>
                       <th className="la-right">This Month</th>
                       <th className="la-right">Doors Used</th>
@@ -707,9 +703,6 @@ export function LockerAnalyticsTab() {
                           </td>
                           <td className="la-right la-bold la-orange">
                             {formatCurrencyPhp(row.revenue)}
-                          </td>
-                          <td className="la-right la-mono">
-                            {formatCurrencyPhp(row.avgOrderValue)}
                           </td>
                           <td className="la-right la-mono">
                             {formatCurrencyPhp(row.todayRevenue)}
