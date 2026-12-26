@@ -92,6 +92,8 @@ export function DriverView() {
   const [activeDriverTab, setActiveDriverTab] = useState('pickups');
   const [completedCount, setCompletedCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
+  // Tracks manual taps on the top-right sync icon so it spins without disrupting the 5s auto-poll.
+  const [isManualRefreshing, setIsManualRefreshing] = useState(false);
 
   // Live route queues
   const [pendingOrders, setPendingOrders] = useState([]);
@@ -240,8 +242,16 @@ export function DriverView() {
     }
   }
 
-  function handleResetRoute() {
-    loadRouteData();
+  async function handleResetRoute() {
+    if (isManualRefreshing) {
+      return;
+    }
+    setIsManualRefreshing(true);
+    try {
+      await loadRouteData();
+    } finally {
+      setIsManualRefreshing(false);
+    }
   }
 
   function getDriverTabClass(tabKey) {
@@ -286,10 +296,11 @@ export function DriverView() {
               <button 
                 type="button" 
                 onClick={handleResetRoute}
+                disabled={isManualRefreshing}
                 className="driver-icon-btn"
                 title="Sync Live Route Tasks"
               >
-                <RefreshCw size={17} />
+                <RefreshCw size={17} className={isManualRefreshing ? 'driver-spin' : ''} />
               </button>
               <button 
                 type="button" 

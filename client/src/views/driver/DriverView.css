@@ -170,9 +170,23 @@
   transition: all 0.15s ease;
 }
 
-.driver-icon-btn:hover {
+.driver-icon-btn:hover:not(:disabled) {
   background-color: #f1f5f9;
   color: #0f172a;
+}
+
+.driver-icon-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.driver-spin {
+  animation: driverSpin 1s linear infinite;
+}
+
+@keyframes driverSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 
 .driver-icon-btn.logout-accent:hover {

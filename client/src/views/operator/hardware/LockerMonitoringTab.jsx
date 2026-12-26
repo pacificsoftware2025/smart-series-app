@@ -53,6 +53,9 @@ export function LockerMonitoringTab({
 }) {
   const [lockersList, setLockersList] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  // Tracks manual clicks on "Refresh Telemetry" so background 5s polling stays silent
+  // and clicking the button shows immediate "Refreshing..." feedback without hiding cards.
+  const [isManualRefreshing, setIsManualRefreshing] = useState(false);
   const [errorMsg, setErrorMsg] = useState(null);
   const [activeFilter, setActiveFilter] = useState('all'); // 'all' | 'available' | 'occupied' | 'maintenance'
   const [searchQuery, setSearchQuery] = useState('');
@@ -329,8 +332,20 @@ export function LockerMonitoringTab({
     }
   }
 
-  function handleRefreshClick() {
-    loadTelemetry(true);
+  async function handleRefreshClick() {
+    if (isManualRefreshing) {
+      return;
+    }
+    setIsManualRefreshing(true);
+    try {
+      const tasks = [loadTelemetry(true)];
+      if (onRefreshStations) {
+        tasks.push(onRefreshStations());
+      }
+      await Promise.all(tasks);
+    } finally {
+      setIsManualRefreshing(false);
+    }
   }
 
   // Activates ('available') or deactivates ('maintenance') a compartment door in PostgreSQL
@@ -526,11 +541,11 @@ export function LockerMonitoringTab({
           <button
             type="button"
             onClick={handleRefreshClick}
-            disabled={isLoading}
+            disabled={isLoading || isManualRefreshing}
             className="lm-btn-secondary"
           >
-            {isLoading && <span>Refreshing...</span>}
-            {!isLoading && <span>Refresh Telemetry</span>}
+            {(isLoading || isManualRefreshing) && <span>Refreshing...</span>}
+            {!isLoading && !isManualRefreshing && <span>Refresh Telemetry</span>}
           </button>
         </div>
       </div>

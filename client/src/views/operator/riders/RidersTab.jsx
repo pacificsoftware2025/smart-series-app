@@ -359,11 +359,11 @@ export function RidersTab() {
           <button
             type="button"
             className="riders-secondary-btn"
-            onClick={loadRiders}
+            onClick={function () { loadRiders(); }}
             disabled={isLoading}
           >
-            <RefreshCw size={14} />
-            <span>Refresh</span>
+            <RefreshCw size={14} className={isLoading ? 'riders-spin' : ''} />
+            <span>{isLoading ? 'Refreshing...' : 'Refresh'}</span>
           </button>
           <button
             type="button"

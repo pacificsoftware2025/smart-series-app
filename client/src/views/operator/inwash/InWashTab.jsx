@@ -14,6 +14,9 @@ export function InWashTab(props) {
 
   const [inWashOrders, setInWashOrders] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  // Tracks manual button clicks separately so the 5-second background poll
+  // does not flash "Refreshing..." on screen automatically.
+  const [isManualRefreshing, setIsManualRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [updatingOrderId, setUpdatingOrderId] = useState('');
   const [statusNotice, setStatusNotice] = useState('');
@@ -42,6 +45,19 @@ export function InWashTab(props) {
       clearInterval(interval);
     };
   }, [loadInWashData]);
+
+  // Runs like an async click listener when the operator taps Refresh manually.
+  async function handleManualRefresh() {
+    if (isManualRefreshing) {
+      return;
+    }
+    setIsManualRefreshing(true);
+    try {
+      await loadInWashData();
+    } finally {
+      setIsManualRefreshing(false);
+    }
+  }
 
   // Derived KPI Metrics
   let totalBilledRevenue = 0;
@@ -122,12 +138,12 @@ export function InWashTab(props) {
         <div className="iw-header-actions">
           <button
             type="button"
-            onClick={loadInWashData}
+            onClick={handleManualRefresh}
             className="iw-btn-secondary"
-            disabled={isLoading}
+            disabled={isLoading || isManualRefreshing}
           >
-            {isLoading && <span>Refreshing...</span>}
-            {!isLoading && <span>Refresh</span>}
+            {(isLoading || isManualRefreshing) && <span>Refreshing...</span>}
+            {!isLoading && !isManualRefreshing && <span>Refresh</span>}
           </button>
 
           {onNavigateToBilling && (

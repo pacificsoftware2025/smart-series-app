@@ -71,6 +71,20 @@
   border-color: #0f172a;
 }
 
+.riders-secondary-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.riders-spin {
+  animation: ridersSpin 1s linear infinite;
+}
+
+@keyframes ridersSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
 .riders-error-banner {
   background-color: #fff1f2;
   border: 1px solid #fecdd3;
