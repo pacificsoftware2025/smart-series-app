@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   fetchStationCompartments,
   updateCompartmentStatus,
@@ -63,7 +63,9 @@ export function LockerMonitoringTab({
   const [togglingBox, setTogglingBox] = useState(null);
   const [selectedBox, setSelectedBox] = useState(null);
   const [confirmOpenBox, setConfirmOpenBox] = useState(null);
-  const [doorOverrides, setDoorOverrides] = useState({});
+  // Short-lived optimistic remote-open markers (cleared automatically once the tablet's
+  // physical RS485 door sensor reports back to PostgreSQL, or after 10s as a safety fallback).
+  const pendingRemoteOpensRef = useRef({});
 
   function getTargetStations() {
     if (isAllStations && Array.isArray(stations) && stations.length > 0) {
@@ -109,7 +111,25 @@ export function LockerMonitoringTab({
           const c = rows[j];
           const boxNum = String(c.box_number).padStart(2, '0');
           const dKey = makeDoorKey(stObj.id, boxNum);
-          const isDoorOpen = doorOverrides[dKey] || false;
+          const hardwareDoorOpen = Boolean(c.is_door_open);
+          const sensorUpdatedAt = c.door_sensor_updated_at || null;
+
+          // Default strictly to the live physical RS485 door latch sensor from PostgreSQL.
+          // Only hold an optimistic OPEN badge briefly while a Remote Open command is in flight.
+          let isDoorOpen = hardwareDoorOpen;
+          const pendingRemote = pendingRemoteOpensRef.current[dKey];
+          if (pendingRemote) {
+            const hasNewerSensorReading = Boolean(
+              sensorUpdatedAt && sensorUpdatedAt !== pendingRemote.baselineUpdatedAt
+            );
+            const hasExpired = Date.now() > pendingRemote.expiresAt;
+            if (hardwareDoorOpen || hasNewerSensorReading || hasExpired) {
+              delete pendingRemoteOpensRef.current[dKey];
+              isDoorOpen = hardwareDoorOpen;
+            } else {
+              isDoorOpen = true;
+            }
+          }
 
           let formattedDropped = null;
           if (c.dropped_time) {
@@ -140,12 +160,22 @@ export function LockerMonitoringTab({
             serviceType: resolvedService,
             doorClosed: !isDoorOpen,
             solenoidLocked: !isDoorOpen,
+            doorSensorUpdatedAt: sensorUpdatedAt,
             sensorClean: true,
           });
         }
       }
 
       setLockersList(merged);
+      setSelectedBox(function (prev) {
+        if (!prev) {
+          return null;
+        }
+        const refreshed = merged.find(function (item) {
+          return item.doorKey === prev.doorKey;
+        });
+        return refreshed || prev;
+      });
       setErrorMsg(null);
     } catch (err) {
       console.warn('[LockerMonitoringTab] Telemetry fetch error:', err);
@@ -155,7 +185,7 @@ export function LockerMonitoringTab({
     } finally {
       setIsLoading(false);
     }
-  }, [doorOverrides, stationId, stations, isAllStations, hasBoundStation]);
+  }, [stationId, stations, isAllStations, hasBoundStation]);
 
   // Initial load and 5-second polling interval
   useEffect(function () {
@@ -302,9 +332,10 @@ export function LockerMonitoringTab({
     try {
       await requestRemoteOpenBox(targetStationId, normBox, targetBox.orderId || null);
 
-      setDoorOverrides(function (prev) {
-        return Object.assign({}, prev, { [dKey]: true });
-      });
+      pendingRemoteOpensRef.current[dKey] = {
+        baselineUpdatedAt: targetBox.doorSensorUpdatedAt || null,
+        expiresAt: Date.now() + 10000,
+      };
       setLockersList(function (prev) {
         return prev.map(function (item) {
           if (item.doorKey === dKey) {
