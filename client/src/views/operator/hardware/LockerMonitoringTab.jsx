@@ -468,10 +468,10 @@ export function LockerMonitoringTab({
           </div>
 
           {box.doorClosed && (
-            <span className="lm-door-tag tag-closed">CLOSED</span>
+            <span className="lm-door-tag tag-closed">DOOR CLOSED</span>
           )}
           {!box.doorClosed && (
-            <span className="lm-door-tag tag-open">OPEN</span>
+            <span className="lm-door-tag tag-open">DOOR OPEN</span>
           )}
         </div>
 
@@ -751,8 +751,8 @@ export function LockerMonitoringTab({
                 <div className="lm-modal-cell">
                   <span className="lm-kpi-label">DOOR SENSOR</span>
                   <span className="lm-modal-val">
-                    {selectedBox.doorClosed && 'Closed & Latched'}
-                    {!selectedBox.doorClosed && 'Open'}
+                    {selectedBox.doorClosed && 'DOOR CLOSED'}
+                    {!selectedBox.doorClosed && 'DOOR OPEN'}
                   </span>
                 </div>
                 <div className="lm-modal-cell">

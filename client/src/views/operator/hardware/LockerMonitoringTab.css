@@ -308,6 +308,7 @@
   padding: 0.15rem 0.45rem;
   border-radius: 5px;
   letter-spacing: 0.04em;
+  white-space: nowrap;
 }
 
 .lm-door-tag.tag-closed {
