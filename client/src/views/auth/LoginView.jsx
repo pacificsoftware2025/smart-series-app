@@ -260,7 +260,7 @@ export function LoginView() {
               </button>
             </div>
 
-            {/* Remember Me & Forgot Password Row */}
+            {/* Remember Me Row */}
             <div className="ref-options-row">
               <label className="ref-remember-label">
                 <input
@@ -271,16 +271,6 @@ export function LoginView() {
                 />
                 <span>Remember me</span>
               </label>
-
-              <button
-                type="button"
-                onClick={function () {
-                  alert('Account provisioning & password recovery: Contact your platform Super Admin.');
-                }}
-                className="ref-forgot-btn"
-              >
-                Forgot Password?
-              </button>
             </div>
 
             {/* Main Action Button in Brand Safety Orange */}

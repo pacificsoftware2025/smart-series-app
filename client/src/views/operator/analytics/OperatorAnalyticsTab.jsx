@@ -618,7 +618,6 @@ export function OperatorAnalyticsTab(props) {
   const todaySummary = (analytics && analytics.todaySummary) || {
     income: 0,
     paidTransactions: 0,
-    refundedOrders: 0,
     orderVolume: 0,
     completedOrders: 0,
   };
@@ -626,7 +625,6 @@ export function OperatorAnalyticsTab(props) {
   const monthSummary = (analytics && analytics.monthSummary) || {
     income: 0,
     paidTransactions: 0,
-    refundedOrders: 0,
     orderVolume: 0,
     completedOrders: 0,
   };
@@ -734,7 +732,7 @@ export function OperatorAnalyticsTab(props) {
                 {formatCurrencyPhp(todaySummary.income)}
               </div>
 
-              <div className="oa-footer-trio">
+              <div className="oa-footer-duo">
                 <div className="oa-footer-col">
                   <span className="oa-f-lbl">Orders</span>
                   <strong className="oa-f-val">{todaySummary.orderVolume}</strong>
@@ -742,10 +740,6 @@ export function OperatorAnalyticsTab(props) {
                 <div className="oa-footer-col">
                   <span className="oa-f-lbl">Paid</span>
                   <strong className="oa-f-val is-emerald">{todaySummary.paidTransactions}</strong>
-                </div>
-                <div className="oa-footer-col">
-                  <span className="oa-f-lbl">Refunded</span>
-                  <strong className="oa-f-val">{todaySummary.refundedOrders}</strong>
                 </div>
               </div>
             </div>
@@ -774,7 +768,7 @@ export function OperatorAnalyticsTab(props) {
                 {formatCurrencyPhp(monthSummary.income)}
               </div>
 
-              <div className="oa-footer-trio">
+              <div className="oa-footer-duo">
                 <div className="oa-footer-col">
                   <span className="oa-f-lbl">Orders</span>
                   <strong className="oa-f-val">{monthSummary.orderVolume}</strong>
@@ -782,10 +776,6 @@ export function OperatorAnalyticsTab(props) {
                 <div className="oa-footer-col">
                   <span className="oa-f-lbl">Paid</span>
                   <strong className="oa-f-val is-emerald">{monthSummary.paidTransactions}</strong>
-                </div>
-                <div className="oa-footer-col">
-                  <span className="oa-f-lbl">Refunded</span>
-                  <strong className="oa-f-val">{monthSummary.refundedOrders}</strong>
                 </div>
               </div>
             </div>

@@ -169,6 +169,13 @@
   border-top: 1px solid #f1f5f9;
 }
 
+.oa-footer-duo {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  padding-top: 0.75rem;
+  border-top: 1px solid #f1f5f9;
+}
+
 .oa-footer-col {
   display: flex;
   flex-direction: column;
