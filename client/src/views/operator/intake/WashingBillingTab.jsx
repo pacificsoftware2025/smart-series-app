@@ -308,6 +308,9 @@ export function WashingBillingTab(props) {
     setErrorMsg('');
   }
 
+  // Matches the backend resolveServerSideAddons maximum quantity cap (50 per add-on line).
+  const MAX_ADDON_QTY = 50;
+
   function handleAdjustOperatorAddon(addonId, delta) {
     setOperatorAddonCounts(function (prev) {
       const current = Number(prev[addonId] || 0);
@@ -315,8 +318,8 @@ export function WashingBillingTab(props) {
       if (nextQty < 0) {
         nextQty = 0;
       }
-      if (nextQty > 99) {
-        nextQty = 99;
+      if (nextQty > MAX_ADDON_QTY) {
+        nextQty = MAX_ADDON_QTY;
       }
       const updated = Object.assign({}, prev);
       if (nextQty === 0) {
@@ -486,13 +489,19 @@ export function WashingBillingTab(props) {
 
   for (let cIdx = 0; cIdx < customerRequestedAddons.length; cIdx++) {
     const custAddon = customerRequestedAddons[cIdx];
-    const baseQty = Number(custAddon.quantity || 1);
+    let baseQty = Number(custAddon.quantity || 1);
+    if (baseQty > MAX_ADDON_QTY) {
+      baseQty = MAX_ADDON_QTY;
+    }
     let unitAmt = Number(custAddon.unit_price || custAddon.price || 0);
     let baseLineAmt = unitAmt * baseQty;
     if (custAddon.line_total !== undefined && custAddon.line_total !== null) {
       baseLineAmt = Number(custAddon.line_total) || 0;
       if (unitAmt === 0 && baseQty > 0) {
         unitAmt = baseLineAmt / baseQty;
+      }
+      if (Number(custAddon.quantity || 1) > MAX_ADDON_QTY) {
+        baseLineAmt = unitAmt * baseQty;
       }
     }
     const itemTitle = custAddon.addon_name || custAddon.label || 'Add-on';
@@ -516,9 +525,13 @@ export function WashingBillingTab(props) {
     const unitAmt = Number(autoItem.price || 0);
     const matchIdx = findMatchingAddonRowIndex(autoItem.id, autoItem.label);
     if (matchIdx !== -1) {
-      invoiceAddonRows[matchIdx].autoQty += 1;
-      invoiceAddonRows[matchIdx].totalQty += 1;
-      invoiceAddonRows[matchIdx].lineTotal += unitAmt;
+      const remainingRoom = Math.max(0, MAX_ADDON_QTY - invoiceAddonRows[matchIdx].totalQty);
+      const appliedAuto = Math.min(1, remainingRoom);
+      if (appliedAuto > 0) {
+        invoiceAddonRows[matchIdx].autoQty += appliedAuto;
+        invoiceAddonRows[matchIdx].totalQty += appliedAuto;
+        invoiceAddonRows[matchIdx].lineTotal += unitAmt * appliedAuto;
+      }
     } else {
       invoiceAddonRows.push({
         key: 'auto_' + autoItem.id,
@@ -541,14 +554,21 @@ export function WashingBillingTab(props) {
     const opt = optionalToggleAddons[oIdx];
     const extraQty = Number(operatorAddonCounts[opt.id] || 0);
     if (extraQty > 0) {
-      totalOperatorExtraCount += extraQty;
       const unitAmt = Number(opt.price || 0);
       const matchIdx = findMatchingAddonRowIndex(opt.id, opt.label);
       if (matchIdx !== -1) {
-        invoiceAddonRows[matchIdx].operatorQty += extraQty;
-        invoiceAddonRows[matchIdx].totalQty += extraQty;
-        invoiceAddonRows[matchIdx].lineTotal += unitAmt * extraQty;
+        // Keep combined customer + auto + operator quantity capped cleanly at MAX_ADDON_QTY (50)
+        const remainingRoom = Math.max(0, MAX_ADDON_QTY - invoiceAddonRows[matchIdx].totalQty);
+        const appliedExtra = Math.min(extraQty, remainingRoom);
+        if (appliedExtra > 0) {
+          totalOperatorExtraCount += appliedExtra;
+          invoiceAddonRows[matchIdx].operatorQty += appliedExtra;
+          invoiceAddonRows[matchIdx].totalQty += appliedExtra;
+          invoiceAddonRows[matchIdx].lineTotal += unitAmt * appliedExtra;
+        }
       } else {
+        const cappedExtra = Math.min(extraQty, MAX_ADDON_QTY);
+        totalOperatorExtraCount += cappedExtra;
         invoiceAddonRows.push({
           key: 'op_' + opt.id,
           id: opt.id,
@@ -556,10 +576,10 @@ export function WashingBillingTab(props) {
           category: opt.category || '',
           unitPrice: unitAmt,
           customerQty: 0,
-          operatorQty: extraQty,
+          operatorQty: cappedExtra,
           autoQty: 0,
-          totalQty: extraQty,
-          lineTotal: unitAmt * extraQty,
+          totalQty: cappedExtra,
+          lineTotal: unitAmt * cappedExtra,
           description: opt.description || 'Operator add-on',
         });
       }
@@ -1011,6 +1031,7 @@ export function WashingBillingTab(props) {
                                   type="button"
                                   className="wb-addon-step-btn"
                                   onClick={function () { handleAdjustOperatorAddon(addon.id, 1); }}
+                                  disabled={extraCount >= MAX_ADDON_QTY}
                                   aria-label={'Add one more ' + addon.label}
                                 >
                                   <Plus size={12} />
