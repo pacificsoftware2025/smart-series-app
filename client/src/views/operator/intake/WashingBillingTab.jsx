@@ -520,19 +520,29 @@ export function WashingBillingTab(props) {
     });
   }
 
+  // Loop through add-ons configured with autoApply: true in Service & Pricing.
+  // Kiosk drop-off (ServicePreferenceModal) already saves every auto-applied add-on into
+  // `order_addons` with quantity: 1, so those rows are usually already loaded above.
   for (let aIdx = 0; aIdx < autoAppliedAddons.length; aIdx++) {
     const autoItem = autoAppliedAddons[aIdx];
     const unitAmt = Number(autoItem.price || 0);
     const matchIdx = findMatchingAddonRowIndex(autoItem.id, autoItem.label);
     if (matchIdx !== -1) {
-      const remainingRoom = Math.max(0, MAX_ADDON_QTY - invoiceAddonRows[matchIdx].totalQty);
-      const appliedAuto = Math.min(1, remainingRoom);
-      if (appliedAuto > 0) {
-        invoiceAddonRows[matchIdx].autoQty += appliedAuto;
-        invoiceAddonRows[matchIdx].totalQty += appliedAuto;
-        invoiceAddonRows[matchIdx].lineTotal += unitAmt * appliedAuto;
+      // Order already includes this auto-applied add-on from drop-off (customerQty >= 1):
+      // mark it as auto-included WITHOUT adding another +1 to totalQty or lineTotal (prevents 2x billing).
+      const existingRow = invoiceAddonRows[matchIdx];
+      if (!existingRow.id && autoItem.id) {
+        existingRow.id = autoItem.id;
+      }
+      existingRow.autoQty = 1;
+      existingRow.description = autoItem.description || 'Included per wash load';
+      if (existingRow.totalQty < 1) {
+        existingRow.totalQty = 1;
+        existingRow.lineTotal = unitAmt;
       }
     } else {
+      // Only insert a new quantity: 1 row when the order did not already include this add-on
+      // (for example, if the operator enabled an autoApply add-on after the customer dropped off).
       invoiceAddonRows.push({
         key: 'auto_' + autoItem.id,
         id: autoItem.id,
@@ -1067,10 +1077,11 @@ export function WashingBillingTab(props) {
                       let subText = '₱' + row.unitPrice.toFixed(2) + ' each';
                       if (row.customerQty > 0 && row.operatorQty > 0) {
                         subText = 'Customer (' + row.customerQty + 'x) + Added (' + row.operatorQty + 'x) • ₱' + row.unitPrice.toFixed(2) + ' each';
+                      } else if (row.autoQty > 0 && row.operatorQty === 0) {
+                        const includedLabel = row.description || 'Included per wash load';
+                        subText = 'Auto-included (' + includedLabel + ') • ₱' + row.unitPrice.toFixed(2) + ' each';
                       } else if (row.customerQty > 0) {
                         subText = 'Customer Add-on • ₱' + row.unitPrice.toFixed(2) + ' each';
-                      } else if (row.autoQty > 0 && row.operatorQty === 0) {
-                        subText = row.description || 'Included per wash load';
                       } else {
                         subText = 'Operator Add-on • ₱' + row.unitPrice.toFixed(2) + ' each';
                       }

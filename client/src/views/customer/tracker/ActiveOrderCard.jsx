@@ -672,9 +672,13 @@ export function ActiveOrderCard(props) {
           return;
         }
 
-        if (statusData && statusData.paymentStatus === 'expired') {
+        // Backend GET /api/orders/:id/public-payment/status returns `status`
+        // ('paid', 'waiting', 'processing', 'failed', 'expired', or 'uninitialized').
+        if (statusData && statusData.status === 'expired') {
           setIsQrExpired(true);
-        } else if (statusData && statusData.paymentStatus === 'failed') {
+        } else if (statusData && statusData.status === 'failed') {
+          // Clear stale checkout session so background polling stops and the Retry UI renders cleanly.
+          setPrepaySession(null);
           setPrepayError('Payment was declined or failed. Please generate a new QR code and try again.');
         }
       } catch (err) {
@@ -729,26 +733,38 @@ export function ActiveOrderCard(props) {
       return undefined;
     }
 
-    let cancelled = false;
+    let isEffectCleanedUp = false;
+    let isPollingDone = false;
     let attemptCount = 0;
+    let intervalId = null;
     const maxAttempts = 10;
+
+    // Stops the 3-second polling timer immediately once payment succeeds, fails, expires, or times out.
+    function stopPaycheckPolling() {
+      isPollingDone = true;
+      if (intervalId) {
+        clearInterval(intervalId);
+        intervalId = null;
+      }
+    }
 
     setIsVerifyingPaycheck(true);
     setPaycheckNotice('Verifying your GCash payment...');
 
     async function runPaycheckVerification() {
-      if (cancelled) {
+      if (isEffectCleanedUp || isPollingDone) {
         return;
       }
 
       attemptCount += 1;
       try {
         const statusData = await pollPublicOrderPaymentStatus(orderIdForPaycheck, trackingToken);
-        if (cancelled) {
+        if (isEffectCleanedUp || isPollingDone) {
           return;
         }
 
         if (statusData && statusData.isPaid) {
+          stopPaycheckPolling();
           prepaySettledRef.current = true;
           setIsPaid(true);
           setIsVerifyingPaycheck(false);
@@ -756,7 +772,7 @@ export function ActiveOrderCard(props) {
           removePaycheckQueryParam();
 
           const refreshed = await fetchOrderById(orderIdForPaycheck, trackingToken);
-          if (!cancelled && refreshed) {
+          if (!isEffectCleanedUp && refreshed) {
             const mapped = mapBackendOrderToCard(refreshed);
             if (statusData.claimPin && !mapped.claimPin) {
               mapped.claimPin = statusData.claimPin;
@@ -768,7 +784,9 @@ export function ActiveOrderCard(props) {
           return;
         }
 
-        if (statusData && (statusData.paymentStatus === 'failed' || statusData.paymentStatus === 'expired')) {
+        // Backend GET /api/orders/:id/public-payment/status returns `status` (not `paymentStatus`).
+        if (statusData && (statusData.status === 'failed' || statusData.status === 'expired')) {
+          stopPaycheckPolling();
           setIsVerifyingPaycheck(false);
           setPaycheckNotice('GCash payment was not completed. Please try paying again.');
           removePaycheckQueryParam();
@@ -778,7 +796,8 @@ export function ActiveOrderCard(props) {
         // Continue checking within the 30-second verification window
       }
 
-      if (!cancelled && attemptCount >= maxAttempts) {
+      if (!isEffectCleanedUp && !isPollingDone && attemptCount >= maxAttempts) {
+        stopPaycheckPolling();
         setIsVerifyingPaycheck(false);
         setPaycheckNotice('Still awaiting GCash confirmation. Please tap Pay Now Online or refresh shortly.');
         removePaycheckQueryParam();
@@ -786,11 +805,13 @@ export function ActiveOrderCard(props) {
     }
 
     runPaycheckVerification();
-    const intervalId = setInterval(runPaycheckVerification, 3000);
+    if (!isEffectCleanedUp && !isPollingDone) {
+      intervalId = setInterval(runPaycheckVerification, 3000);
+    }
 
     return function () {
-      cancelled = true;
-      clearInterval(intervalId);
+      isEffectCleanedUp = true;
+      stopPaycheckPolling();
     };
   }, [activeOrder ? activeOrder.id : '', isPaid, trackingToken]);
 
@@ -966,9 +987,11 @@ export function ActiveOrderCard(props) {
         return;
       }
 
-      if (statusData && statusData.paymentStatus === 'expired') {
+      // Backend GET /api/orders/:id/public-payment/status returns `status` (not `paymentStatus`).
+      if (statusData && statusData.status === 'expired') {
         setIsQrExpired(true);
-      } else if (statusData && statusData.paymentStatus === 'failed') {
+      } else if (statusData && statusData.status === 'failed') {
+        setPrepaySession(null);
         setPrepayError('Payment was declined or failed. Please generate a new QR code.');
       } else {
         setPrepayError('Payment not received yet. Please complete payment in GCash or Maya first.');

@@ -375,8 +375,15 @@ export function LockerAnalyticsTab() {
         month: activeMonth,
       });
       setData(result);
-      if (result && result.selectedMonth && !activeMonth) {
-        setSelectedMonth(result.selectedMonth);
+      if (result && result.selectedMonth) {
+        // Populate the Month dropdown once from the first API response without overwriting
+        // a month the operator already picked.
+        setSelectedMonth(function (prevMonth) {
+          if (prevMonth) {
+            return prevMonth;
+          }
+          return result.selectedMonth;
+        });
       }
     } catch (err) {
       setErrorMsg((err && err.message) || 'Unable to load locker analytics.');
@@ -385,10 +392,20 @@ export function LockerAnalyticsTab() {
     }
   }
 
-  // useEffect runs automatically when this tab opens or when the time range / month changes.
+  // Only include `selectedMonth` in the fetch dependency when viewing 'month' mode.
+  // For preset ranges ('today', '7d', '30d', '90d', 'all'), the backend ignores `month`, so
+  // auto-populating `selectedMonth` on mount will NOT trigger a redundant second API call.
+  let activeMonthForFetch = '';
+  if (range === 'month') {
+    activeMonthForFetch = selectedMonth;
+  }
+
+  // useEffect runs automatically when this tab opens or when the active period filter changes.
+  // Think of this like a Vanilla JS change listener that fetches fresh data only when the
+  // active query parameters actually change.
   useEffect(function () {
-    loadLockerAnalytics(range, selectedMonth);
-  }, [range, selectedMonth]);
+    loadLockerAnalytics(range, activeMonthForFetch);
+  }, [range, activeMonthForFetch]);
 
   function handleSelectPresetRange(nextKey) {
     setRange(nextKey);
@@ -564,7 +581,7 @@ export function LockerAnalyticsTab() {
           <button
             type="button"
             className="la-action-btn"
-            onClick={function () { loadLockerAnalytics(range, selectedMonth); }}
+            onClick={function () { loadLockerAnalytics(range, activeMonthForFetch); }}
             disabled={isLoading}
           >
             <RefreshCw size={14} className={isLoading ? 'la-spin' : ''} />

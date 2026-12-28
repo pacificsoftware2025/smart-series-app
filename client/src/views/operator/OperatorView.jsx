@@ -40,6 +40,7 @@ import { LockerAnalyticsTab } from './analytics/LockerAnalyticsTab';
 import { OperatorSettingsTab } from './settings/OperatorSettingsTab';
 import {
   fetchOrdersWithMeta,
+  fetchOrderById,
   fetchStationCompartments,
   fetchLockerStations,
   manualReleaseOrder,
@@ -224,6 +225,10 @@ export function OperatorView() {
   const [isSubmittingManualRelease, setIsSubmittingManualRelease] = useState(false);
   const [manualReleaseError, setManualReleaseError] = useState('');
   const [manualReleaseBanner, setManualReleaseBanner] = useState('');
+  // useState tracks async single-order fetch when opening Manual Pay & Unlock for an older
+  // order outside the latest-100 list (prevents double-clicks and surfaces clear fetch errors).
+  const [isLoadingManualReleaseOrder, setIsLoadingManualReleaseOrder] = useState(false);
+  const [manualReleaseLookupError, setManualReleaseLookupError] = useState('');
 
   // Live state from API (stations resolved dynamically via locker_stations.operator_id)
   const [ordersList, setOrdersList] = useState([]);
@@ -316,19 +321,46 @@ export function OperatorView() {
     setManualReleaseError('');
   }
 
-  function handleOpenManualReleaseByOrderId(orderIdToOpen) {
-    if (!orderIdToOpen) {
+  // Opens Manual Pay & Unlock for an order clicked from Locker Monitoring.
+  // First checks our local 100-order cache (`ordersList`); if the order is older than the
+  // latest 100 rows, fetches it directly via authenticated GET /api/orders/:id (like fetch()).
+  async function handleOpenManualReleaseByOrderId(orderIdToOpen) {
+    if (!orderIdToOpen || isLoadingManualReleaseOrder) {
       return;
     }
+
+    setManualReleaseLookupError('');
+
     const matched = ordersList.find(function (o) {
       return o.id === orderIdToOpen;
     });
     if (matched) {
       openManualReleaseModal(matched);
-    } else {
-      setActiveNav('dashboard');
-      setTableFilter('ready_for_pickup');
-      setSelectedOrderId(orderIdToOpen);
+      return;
+    }
+
+    setIsLoadingManualReleaseOrder(true);
+    try {
+      // Calling fetchOrderById() without a trackingToken uses apiFetch() with the operator's
+      // Bearer JWT and returns the exact order row from GET /api/orders/:id (or null on 404).
+      const liveOrder = await fetchOrderById(orderIdToOpen);
+      if (!liveOrder) {
+        setManualReleaseLookupError(
+          'Could not open Manual Pay & Unlock: Order ' + orderIdToOpen + ' was not found on the server.'
+        );
+        return;
+      }
+      openManualReleaseModal(liveOrder);
+    } catch (err) {
+      let errMsg = 'Unable to load order details from the server.';
+      if (err && err.message) {
+        errMsg = err.message;
+      }
+      setManualReleaseLookupError(
+        'Failed to load Order ' + orderIdToOpen + ' for Manual Pay & Unlock: ' + errMsg
+      );
+    } finally {
+      setIsLoadingManualReleaseOrder(false);
     }
   }
 
@@ -1104,6 +1136,39 @@ export function OperatorView() {
             )}
           </div>
           </header>
+        )}
+
+        {isLoadingManualReleaseOrder && (
+          <div className="manual-release-loading-banner" role="status">
+            <Loader2 size={15} className="manual-release-spinner" />
+            <span>Loading live order details for Manual Pay &amp; Unlock...</span>
+          </div>
+        )}
+
+        {Boolean(manualReleaseLookupError) && (
+          <div className="manual-release-error-banner" role="alert">
+            <span>{manualReleaseLookupError}</span>
+            <button
+              type="button"
+              className="manual-release-error-close"
+              onClick={function () { setManualReleaseLookupError(''); }}
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {Boolean(manualReleaseBanner) && !selectedOrderId && (
+          <div className="manual-release-success-banner" role="status">
+            <span>{manualReleaseBanner}</span>
+            <button
+              type="button"
+              className="manual-release-banner-close"
+              onClick={function () { setManualReleaseBanner(''); }}
+            >
+              Dismiss
+            </button>
+          </div>
         )}
 
         {/* ------------------------------------------------------------- */}
