@@ -85,8 +85,24 @@ function readTrackedOrderIdFromUrl() {
   return '';
 }
 
+function readTrackingTokenFromHash() {
+  try {
+    const rawHash = String(window.location.hash || '').replace(/^#/, '');
+    if (!rawHash) return '';
+    const hashParams = new URLSearchParams(rawHash);
+    const hashToken = hashParams.get('t');
+    if (hashToken && hashToken.trim() !== '') {
+      return hashToken.trim();
+    }
+  } catch (err) {
+    // Ignore hash parse issues
+  }
+  return '';
+}
+
 function readInitialTrackingToken(orderId) {
   try {
+    // 1. Check ?t= query parameter (first load directly from scanning the Kiosk QR code)
     const params = new URLSearchParams(window.location.search);
     const tokenParam = params.get('t');
     if (tokenParam && tokenParam.trim() !== '') {
@@ -95,6 +111,14 @@ function readInitialTrackingToken(orderId) {
       return cleanToken;
     }
 
+    // 2. Check #t= URL hash fragment (preserved when moving from iPhone Code Scanner -> Safari)
+    const hashToken = readTrackingTokenFromHash();
+    if (hashToken) {
+      saveTrackingTokenStorage(orderId, hashToken);
+      return hashToken;
+    }
+
+    // 3. Fallback to sessionStorage / localStorage inside the same browser context
     return readTrackingTokenStorage(orderId);
   } catch (err) {
     // Ignore URL parse issues
@@ -114,21 +138,35 @@ export default function App() {
     return readInitialTrackingToken(initialId);
   });
 
-  // Immediately strip sensitive ?t= query parameter from browser address bar/history
-  // once it has been stored in React state + sessionStorage.
+  // Move sensitive ?t= out of the HTTP query string into the URL #hash fragment (#t=...).
+  // Why: Browsers NEVER send #hash fragments to web servers or in HTTP Referer headers,
+  // yet iOS preserves #t=... when a customer taps "Open in Safari" inside iPhone Code Scanner
+  // (where sessionStorage/localStorage is isolated from full Safari).
   useEffect(function () {
     try {
       const params = new URLSearchParams(window.location.search);
       if (params.has('t')) {
+        const cleanToken = String(params.get('t') || '').trim();
         params.delete('t');
         const nextQuery = params.toString();
-        const nextUrl = window.location.pathname + (nextQuery ? '?' + nextQuery : '') + window.location.hash;
+        let nextHash = window.location.hash || '';
+        if (cleanToken) {
+          nextHash = '#t=' + encodeURIComponent(cleanToken);
+        }
+        const nextUrl = window.location.pathname + (nextQuery ? '?' + nextQuery : '') + nextHash;
+        window.history.replaceState({}, document.title, nextUrl);
+      } else if (trackedOrderId && trackingToken && !readTrackingTokenFromHash()) {
+        // Ensure #t= stays in the URL hash while tracking an active order so tapping
+        // "Open in Safari" from an in-app QR scanner never loses the token.
+        const currentQuery = window.location.search || '';
+        const nextUrl =
+          window.location.pathname + currentQuery + '#t=' + encodeURIComponent(trackingToken);
         window.history.replaceState({}, document.title, nextUrl);
       }
     } catch (err) {
       // Ignore history API issues
     }
-  }, []);
+  }, [trackedOrderId, trackingToken]);
 
   // Manages which of the 2 customer tabs is currently active:
   // 'nearby' (Nearby Locker) or 'active_order' (Active Laundry Tracker)

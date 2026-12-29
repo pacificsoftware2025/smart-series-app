@@ -38,6 +38,11 @@
   justify-content: center;
 }
 
+.empty-tracker-icon-success {
+  background-color: #ecfdf5;
+  color: #059669;
+}
+
 .empty-tracker-content {
   display: flex;
   flex-direction: column;
@@ -1623,6 +1628,30 @@
   text-align: center;
   line-height: 1.45;
   padding: 0.15rem 0.25rem;
+}
+
+.prepay-refresh-link-btn {
+  width: 100%;
+  background: transparent;
+  border: none;
+  color: #0369a1;
+  font-size: 0.76rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.4rem;
+  cursor: pointer;
+}
+
+.prepay-refresh-link-btn:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.prepay-refresh-link-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .prepay-fallback-btn {

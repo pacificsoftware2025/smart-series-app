@@ -139,7 +139,7 @@ function formatRemainingMMSS(totalSeconds) {
   return mins + ':' + secs;
 }
 
-// Removes the temporary ?paycheck=1 query parameter while keeping ?track=...&t=... intact.
+// Removes the temporary ?paycheck=1 query parameter while keeping ?track=... and #t=... intact.
 function removePaycheckQueryParam() {
   if (typeof window === 'undefined' || !window.history || !window.history.replaceState) {
     return;
@@ -150,11 +150,26 @@ function removePaycheckQueryParam() {
   }
   params.delete('paycheck');
   const remainingQuery = params.toString();
-  let nextUrl = window.location.pathname;
+  const preservedHash = window.location.hash || '';
+  let nextUrl = window.location.pathname + preservedHash;
   if (remainingQuery) {
-    nextUrl = window.location.pathname + '?' + remainingQuery;
+    nextUrl = window.location.pathname + '?' + remainingQuery + preservedHash;
   }
   window.history.replaceState({}, '', nextUrl);
+}
+
+// Checks whether the customer returned from GCash redirect (?paycheck=1) into a different
+// browser context (e.g. iOS Code Scanner -> GCash -> full Safari where storage is isolated).
+function hasPaycheckReturnQueryParam() {
+  if (typeof window === 'undefined') {
+    return false;
+  }
+  try {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('paycheck') === '1';
+  } catch (err) {
+    return false;
+  }
 }
 
 // Returns a clean badge label for the selected online checkout method.
@@ -496,11 +511,23 @@ export function ActiveOrderCard(props) {
   const statusPollInFlightRef = useRef(false);
   const prepaySettledRef = useRef(false);
 
+  const isCrossBrowserPaycheckReturn =
+    Boolean(trackedOrderId) && !trackingToken && hasPaycheckReturnQueryParam();
+
   // Fetch live order data from backend API when tracking an order ID and poll every 10s
   useEffect(function () {
     if (!targetOrderId) {
       setLiveOrder(null);
       setIsLoadingOrder(false);
+      return undefined;
+    }
+
+    // If GCash redirected back from iPhone Code Scanner into full Safari without the isolated
+    // tracking token, do not call GET /api/orders/:id just to show a false "Order Not Found" error.
+    if (isCrossBrowserPaycheckReturn) {
+      setLiveOrder(null);
+      setIsLoadingOrder(false);
+      setOrderFetchError('');
       return undefined;
     }
 
@@ -544,11 +571,12 @@ export function ActiveOrderCard(props) {
       isCancelled = true;
       clearInterval(pollId);
     };
-  }, [targetOrderId, trackingToken]);
+  }, [targetOrderId, trackingToken, isCrossBrowserPaycheckReturn]);
 
   const activeOrder = liveOrder || contextOrder;
 
-  // Purge persisted tracking token from sessionStorage & localStorage once the order reaches completed
+  // Purge persisted tracking token from sessionStorage, localStorage, and #t= URL hash
+  // once the order reaches completed.
   useEffect(function () {
     if (!activeOrder || !activeOrder.id) {
       return;
@@ -565,6 +593,14 @@ export function ActiveOrderCard(props) {
         window.localStorage.removeItem(storageKey);
       } catch (err) {
         // Ignore localStorage error
+      }
+      try {
+        if (window.location.hash && window.location.hash.indexOf('t=') !== -1) {
+          const cleanUrl = window.location.pathname + (window.location.search || '');
+          window.history.replaceState({}, document.title, cleanUrl);
+        }
+      } catch (err) {
+        // Ignore history error
       }
     }
   }, [activeOrder && activeOrder.id, activeOrder && activeOrder.status]);
@@ -827,6 +863,30 @@ export function ActiveOrderCard(props) {
             Fetching live laundry status and customer details from the server.
           </p>
         </div>
+      </div>
+    );
+  }
+
+  if (isCrossBrowserPaycheckReturn && !activeOrder) {
+    return (
+      <div className="empty-tracker-card">
+        <div className="empty-tracker-icon empty-tracker-icon-success">
+          <CheckCircle2 size={32} />
+        </div>
+        <div className="empty-tracker-content">
+          <h3 className="empty-tracker-title">Returned From GCash</h3>
+          <p className="empty-tracker-desc">
+            Your payment for <strong>Order #{trackedOrderId}</strong> was opened from your phone&apos;s built-in QR scanner, which uses a separate session from Safari.
+          </p>
+          <p className="empty-tracker-desc">
+            Switch back to <strong>Code Scanner</strong> (tap top-left) to view your live paid status and Pickup PIN, or re-scan your locker receipt QR using your regular Camera app.
+          </p>
+        </div>
+        {onSwitchToDropoff && (
+          <button onClick={onSwitchToDropoff} className="empty-tracker-btn">
+            Go to Nearby Locker
+          </button>
+        )}
       </div>
     );
   }
@@ -1690,8 +1750,18 @@ export function ActiveOrderCard(props) {
                     </a>
 
                     <p className="prepay-gcash-hint">
-                      You will be redirected to GCash to authorize payment and automatically returned here once done.
+                      You will be redirected to GCash to authorize payment. If GCash asks for your MPIN and opens to the Home screen, return here and tap <strong>Open GCash App to Pay</strong> once more.
                     </p>
+
+                    <button
+                      type="button"
+                      className="prepay-refresh-link-btn"
+                      onClick={function () { handleInitCheckoutForMethod('GCASH_ONLINE', true); }}
+                      disabled={isInitializingQr || isCheckingStatus}
+                    >
+                      <RefreshCw size={13} />
+                      <span>Link not opening? Generate a fresh GCash link</span>
+                    </button>
 
                     <div className="prepay-modal-actions">
                       <button
