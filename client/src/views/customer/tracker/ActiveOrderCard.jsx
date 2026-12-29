@@ -22,6 +22,7 @@ import {
   RefreshCw,
   X,
   Loader2,
+  ScanFace,
 } from 'lucide-react';
 import inwashMachineIcon from '../../../assets/icons/inwash-machine.png';
 import './ActiveOrderCard.css';
@@ -1549,29 +1550,48 @@ export function ActiveOrderCard(props) {
             </div>
 
             {getPinDigitsList(activeOrder.claimPin) && (
-              <div className="claim-pin-wrapper">
-                <span className="claim-pin-label">Locker Touchscreen PIN</span>
-                <div className="claim-digits-grid">
-                  {getPinDigitsList(activeOrder.claimPin).map(function (digit, idx) {
-                    return (
-                      <div key={idx} className="digit-card">
-                        {digit}
-                      </div>
-                    );
-                  })}
+              <>
+                <div className="claim-pin-wrapper">
+                  <span className="claim-pin-label">Locker Touchscreen PIN</span>
+                  <div className="claim-digits-grid">
+                    {getPinDigitsList(activeOrder.claimPin).map(function (digit, idx) {
+                      return (
+                        <div key={idx} className="digit-card">
+                          {digit}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
-                {activeOrder.hasFaceScan && (
-                  <span className="prepay-face-note">
-                    Or simply scan your face at the locker to unlock immediately — no payment needed.
+
+                <div className="claim-or-divider" aria-hidden="true">
+                  <span className="claim-or-line" />
+                  <span className="claim-or-text">OR</span>
+                  <span className="claim-or-line" />
+                </div>
+
+                <div className="claim-face-row">
+                  <span className="claim-face-icon">
+                    <ScanFace size={17} />
                   </span>
-                )}
-              </div>
+                  <p className="claim-face-text">
+                    {activeOrder.hasFaceScan
+                      ? 'Scan your face at the locker — Box #' + (activeOrder.lockerNumber || '01') + ' unlocks automatically.'
+                      : 'Used Face Scan at drop-off? Scan your face at the locker to unlock automatically.'}
+                  </p>
+                </div>
+              </>
             )}
 
             {!getPinDigitsList(activeOrder.claimPin) && activeOrder.hasFaceScan && (
-              <p className="prepay-face-note">
-                Scan your face at the locker to unlock immediately — no payment needed.
-              </p>
+              <div className="claim-face-row">
+                <span className="claim-face-icon">
+                  <ScanFace size={17} />
+                </span>
+                <p className="claim-face-text">
+                  Scan your face at the locker — Box #{activeOrder.lockerNumber || '01'} unlocks automatically.
+                </p>
+              </div>
             )}
           </div>
         )}

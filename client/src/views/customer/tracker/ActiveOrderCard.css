@@ -1325,6 +1325,57 @@
   line-height: 1.4;
 }
 
+.claim-or-divider {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: -0.15rem 0;
+}
+
+.claim-or-line {
+  flex: 1;
+  height: 1px;
+  background-color: #d1fae5;
+}
+
+.claim-or-text {
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #059669;
+}
+
+.claim-face-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.1rem 0.35rem;
+}
+
+.claim-face-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background-color: #d1fae5;
+  color: #047857;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.claim-face-text {
+  margin: 0;
+  font-size: 0.77rem;
+  font-weight: 600;
+  color: #065f46;
+  text-align: left;
+  line-height: 1.4;
+}
+
 .prepay-modal-backdrop {
   position: fixed;
   inset: 0;
