@@ -172,14 +172,6 @@ function hasPaycheckReturnQueryParam() {
   }
 }
 
-// Returns a clean badge label for the selected online checkout method.
-function getCheckoutBadgeText(method) {
-  if (method === 'GCASH_ONLINE') {
-    return 'GCash App';
-  }
-  return 'QRPH / GCash';
-}
-
 // Determines the CSS class for the status badge chip.
 function getStatusBadgeClass(activeStep, isPaid) {
   if (activeStep === 5) {
@@ -1568,9 +1560,6 @@ export function ActiveOrderCard(props) {
                     );
                   })}
                 </div>
-                <span className="claim-pin-help">
-                  Enter PIN on the locker touchscreen to unlock your compartment
-                </span>
                 {activeOrder.hasFaceScan && (
                   <span className="prepay-face-note">
                     Or simply scan your face at the locker to unlock immediately — no payment needed.
@@ -1588,7 +1577,7 @@ export function ActiveOrderCard(props) {
         )}
 
         {/* ------------------------------------------------------------- */}
-        {/* ONLINE QRPH PRE-PAYMENT CHECKOUT MODAL                        */}
+        {/* ONLINE PRE-PAYMENT CHECKOUT MODAL (Clean Minimal Layout)      */}
         {/* ------------------------------------------------------------- */}
         {isPrepayOpen && (
           <div
@@ -1602,9 +1591,9 @@ export function ActiveOrderCard(props) {
               onClick={function (e) { e.stopPropagation(); }}
             >
               <div className="prepay-modal-head">
-                <div>
-                  <span className="prepay-modal-eyebrow">ONLINE CHECKOUT</span>
-                  <h3 className="prepay-modal-title">Order #{activeOrder.id}</h3>
+                <div className="prepay-head-text">
+                  <h3 className="prepay-modal-title">Online Payment</h3>
+                  <span className="prepay-order-ref">{activeOrder.id}</span>
                 </div>
                 <button
                   type="button"
@@ -1618,19 +1607,19 @@ export function ActiveOrderCard(props) {
               </div>
 
               <div className="prepay-amount-strip">
-                <div>
-                  <span className="prepay-amount-lbl">Total Due</span>
+                <div className="prepay-amount-group">
+                  <span className="prepay-amount-lbl">Amount Due</span>
                   <div className="prepay-amount-val">₱{prepayAmountDisplay}</div>
                 </div>
-                <div className="prepay-badges-col">
-                  <span className="prepay-qrph-badge">{getCheckoutBadgeText(checkoutMethod)}</span>
-                  {countdownText !== '' && !isQrExpired && (
-                    <span className="prepay-timer-badge">Expires in {countdownText}</span>
-                  )}
-                  {isQrExpired && (
-                    <span className="prepay-expired-badge">Expired</span>
-                  )}
-                </div>
+                {countdownText !== '' && !isQrExpired && (
+                  <span className="prepay-timer-badge">
+                    <Clock size={12} />
+                    <span>{countdownText}</span>
+                  </span>
+                )}
+                {isQrExpired && (
+                  <span className="prepay-expired-badge">Expired</span>
+                )}
               </div>
 
               <div className="prepay-method-tabs" role="tablist" aria-label="Payment method">
@@ -1646,7 +1635,7 @@ export function ActiveOrderCard(props) {
                   }
                   onClick={function () { handleSelectCheckoutMethodClick('GCASH_ONLINE'); }}
                 >
-                  GCash App
+                  GCash
                 </button>
                 <button
                   type="button"
@@ -1660,40 +1649,30 @@ export function ActiveOrderCard(props) {
                   }
                   onClick={function () { handleSelectCheckoutMethodClick('QRPH_GCASH'); }}
                 >
-                  QRPH (Maya / Banks)
+                  QRPH / Banks
                 </button>
               </div>
 
               {prepayError !== '' && (
                 <div className="prepay-error-banner" role="alert">
-                  <AlertCircle size={15} />
+                  <AlertCircle size={15} className="prepay-error-icon" />
                   <span>{prepayError}</span>
                 </div>
               )}
 
               {isInitializingQr && (
                 <div className="prepay-loading-box">
-                  <Loader2 size={28} className="prepay-spin" />
+                  <Loader2 size={24} className="prepay-spin" />
                   <p>
                     {checkoutMethod === 'GCASH_ONLINE'
-                      ? 'Preparing GCash App payment...'
-                      : 'Generating live QRPH payment code...'}
+                      ? 'Preparing GCash checkout...'
+                      : 'Generating QRPH code...'}
                   </p>
                 </div>
               )}
 
               {!isInitializingQr && prepayError !== '' && !prepaySession && (
                 <div className="prepay-action-stack">
-                  {checkoutMethod === 'GCASH_ONLINE' && (
-                    <button
-                      type="button"
-                      className="prepay-fallback-btn"
-                      onClick={function () { handleInitCheckoutForMethod('QRPH_GCASH', false); }}
-                    >
-                      <CreditCard size={15} />
-                      <span>Pay with QRPH Instead</span>
-                    </button>
-                  )}
                   <button
                     type="button"
                     className="prepay-cta-btn"
@@ -1702,13 +1681,16 @@ export function ActiveOrderCard(props) {
                     <RefreshCw size={15} />
                     <span>Try Again</span>
                   </button>
-                  <button
-                    type="button"
-                    className="prepay-secondary-btn"
-                    onClick={handleClosePrepayModalClick}
-                  >
-                    Close
-                  </button>
+                  {checkoutMethod === 'GCASH_ONLINE' && (
+                    <button
+                      type="button"
+                      className="prepay-secondary-btn"
+                      onClick={function () { handleInitCheckoutForMethod('QRPH_GCASH', false); }}
+                    >
+                      <CreditCard size={15} />
+                      <span>Use QRPH Instead</span>
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -1716,8 +1698,8 @@ export function ActiveOrderCard(props) {
                 <div className="prepay-expired-box">
                   <p className="prepay-expired-msg">
                     {checkoutMethod === 'GCASH_ONLINE'
-                      ? 'This GCash checkout session has expired. Generate a fresh link to complete payment.'
-                      : 'This QRPH code has expired. Generate a fresh code to complete payment.'}
+                      ? 'Session expired. Generate a fresh GCash link to pay.'
+                      : 'QR code expired. Generate a fresh QR code to pay.'}
                   </p>
                   <button
                     type="button"
@@ -1727,8 +1709,8 @@ export function ActiveOrderCard(props) {
                     <RefreshCw size={15} />
                     <span>
                       {checkoutMethod === 'GCASH_ONLINE'
-                        ? 'Generate New GCash Link'
-                        : 'Generate New QR Code'}
+                        ? 'Generate New Link'
+                        : 'Generate New QR'}
                     </span>
                   </button>
                 </div>
@@ -1746,24 +1728,10 @@ export function ActiveOrderCard(props) {
                       className="prepay-deeplink-btn"
                     >
                       <ExternalLink size={16} />
-                      <span>Open GCash App to Pay</span>
+                      <span>Open GCash App</span>
                     </a>
 
-                    <p className="prepay-gcash-hint">
-                      You will be redirected to GCash to authorize payment. If GCash asks for your MPIN and opens to the Home screen, return here and tap <strong>Open GCash App to Pay</strong> once more.
-                    </p>
-
-                    <button
-                      type="button"
-                      className="prepay-refresh-link-btn"
-                      onClick={function () { handleInitCheckoutForMethod('GCASH_ONLINE', true); }}
-                      disabled={isInitializingQr || isCheckingStatus}
-                    >
-                      <RefreshCw size={13} />
-                      <span>Link not opening? Generate a fresh GCash link</span>
-                    </button>
-
-                    <div className="prepay-modal-actions">
+                    <div className="prepay-utility-row">
                       <button
                         type="button"
                         className="prepay-status-btn"
@@ -1771,14 +1739,16 @@ export function ActiveOrderCard(props) {
                         onClick={handleManualStatusCheckClick}
                       >
                         <RefreshCw size={14} className={isCheckingStatus ? 'prepay-spin' : ''} />
-                        <span>{isCheckingStatus ? 'Checking...' : 'Check Payment Status'}</span>
+                        <span>{isCheckingStatus ? 'Checking...' : 'Check Status'}</span>
                       </button>
                       <button
                         type="button"
                         className="prepay-secondary-btn"
-                        onClick={handleClosePrepayModalClick}
+                        onClick={function () { handleInitCheckoutForMethod('GCASH_ONLINE', true); }}
+                        disabled={isInitializingQr || isCheckingStatus}
                       >
-                        Close
+                        <RefreshCw size={14} />
+                        <span>New Link</span>
                       </button>
                     </div>
                   </div>
@@ -1797,7 +1767,7 @@ export function ActiveOrderCard(props) {
                         className="prepay-deeplink-btn"
                       >
                         <ExternalLink size={16} />
-                        <span>Open GCash App to Pay</span>
+                        <span>Open GCash App</span>
                       </a>
                     )}
 
@@ -1821,27 +1791,18 @@ export function ActiveOrderCard(props) {
                     )}
 
                     <p className="prepay-qr-tip">
-                      Open GCash, Maya, or your banking app → Scan QR → Upload QR from Photos.
+                      Scan or upload QR in GCash, Maya, or your banking app.
                     </p>
 
-                    <div className="prepay-modal-actions">
-                      <button
-                        type="button"
-                        className="prepay-status-btn"
-                        disabled={isCheckingStatus}
-                        onClick={handleManualStatusCheckClick}
-                      >
-                        <RefreshCw size={14} className={isCheckingStatus ? 'prepay-spin' : ''} />
-                        <span>{isCheckingStatus ? 'Checking...' : 'Check Payment Status'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="prepay-secondary-btn"
-                        onClick={handleClosePrepayModalClick}
-                      >
-                        Close
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      className="prepay-status-btn"
+                      disabled={isCheckingStatus}
+                      onClick={handleManualStatusCheckClick}
+                    >
+                      <RefreshCw size={14} className={isCheckingStatus ? 'prepay-spin' : ''} />
+                      <span>{isCheckingStatus ? 'Checking...' : 'Check Payment Status'}</span>
+                    </button>
                   </div>
                 )}
             </div>
