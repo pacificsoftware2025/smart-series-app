@@ -1392,9 +1392,9 @@
   max-width: 390px;
   max-height: 92vh;
   overflow-y: auto;
-  background-color: #ffffff;
+  background: linear-gradient(180deg, #fff1e0 0%, #fff9f2 28%, #ffffff 68%);
   border-radius: 16px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #fed7aa;
   box-shadow: 0 24px 56px rgba(15, 23, 42, 0.24);
   padding: 1.35rem 1.35rem 1.4rem;
   display: flex;
@@ -1434,8 +1434,8 @@
   width: 34px;
   height: 34px;
   border-radius: 999px;
-  border: 1px solid #e2e8f0;
-  background-color: #ffffff;
+  border: 1px solid #fed7aa;
+  background-color: rgba(255, 255, 255, 0.9);
   color: #64748b;
   display: inline-flex;
   align-items: center;
@@ -1445,7 +1445,7 @@
 }
 
 .prepay-modal-close:hover:not(:disabled) {
-  background-color: #f1f5f9;
+  background-color: #fff7ed;
   color: #0f172a;
 }
 
@@ -1455,8 +1455,10 @@
   justify-content: space-between;
   gap: 0.75rem;
   padding: 0.85rem 1rem;
-  background-color: #f8fafc;
+  background-color: #ffffff;
+  border: 1px solid #ffedd5;
   border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(234, 88, 12, 0.06);
 }
 
 .prepay-amount-group {
@@ -1489,9 +1491,9 @@
   font-weight: 700;
   padding: 0.3rem 0.65rem;
   border-radius: 999px;
-  background-color: #ffffff;
-  border: 1px solid #e2e8f0;
-  color: #475569;
+  background-color: #fff7ed;
+  border: 1px solid #fed7aa;
+  color: #c2410c;
   font-variant-numeric: tabular-nums;
 }
 
