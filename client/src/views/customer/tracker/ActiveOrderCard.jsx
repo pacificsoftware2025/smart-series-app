@@ -1564,22 +1564,24 @@ export function ActiveOrderCard(props) {
                   </div>
                 </div>
 
-                <div className="claim-or-divider" aria-hidden="true">
-                  <span className="claim-or-line" />
-                  <span className="claim-or-text">OR</span>
-                  <span className="claim-or-line" />
-                </div>
+                {activeOrder.hasFaceScan && (
+                  <>
+                    <div className="claim-or-divider" aria-hidden="true">
+                      <span className="claim-or-line" />
+                      <span className="claim-or-text">OR</span>
+                      <span className="claim-or-line" />
+                    </div>
 
-                <div className="claim-face-row">
-                  <span className="claim-face-icon">
-                    <ScanFace size={17} />
-                  </span>
-                  <p className="claim-face-text">
-                    {activeOrder.hasFaceScan
-                      ? 'Scan your face at the locker — Box #' + (activeOrder.lockerNumber || '01') + ' unlocks automatically.'
-                      : 'Used Face Scan at drop-off? Scan your face at the locker to unlock automatically.'}
-                  </p>
-                </div>
+                    <div className="claim-face-row">
+                      <span className="claim-face-icon">
+                        <ScanFace size={17} />
+                      </span>
+                      <p className="claim-face-text">
+                        Scan your face at the locker — Box #{activeOrder.lockerNumber || '01'} unlocks automatically.
+                      </p>
+                    </div>
+                  </>
+                )}
               </>
             )}
 
